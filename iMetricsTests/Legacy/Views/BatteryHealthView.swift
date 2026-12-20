@@ -11,7 +11,7 @@ struct BatteryHealthView: View {
                 .font(.largeTitle).bold()
 
             VStack(alignment: .leading, spacing: 15) {
-                InfoRow(label: "Battery Level", value: "\(batteryManager.level)%")
+                InfoRow(label: "Battery Level", value: batteryManager.level.map { String($0) + "%" } ?? "Unknown")
                 InfoRow(label: "Charging Status", value: batteryManager.state)
                 InfoRow(label: "Charging Type", value: batteryManager.chargingType)
                 InfoRow(label: "Low Power Mode", value: batteryManager.isLowPowerModeEnabled ? "On" : "Off")
@@ -42,8 +42,6 @@ struct BatteryHealthView: View {
     }
 
     private func finishTest() {
-        // The test is informational, so we can mark it as passed.
-        feature.status = .passed
         isPresented = false
     }
 }

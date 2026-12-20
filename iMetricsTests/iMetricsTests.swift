@@ -1,36 +1,42 @@
-//
-//  iMetricsTests.swift
-//  iMetricsTests
-//
-//  Created by Dhruv Gohil on 29/08/25.
-//
-
 import XCTest
 @testable import iMetrics
 
-final class iMetricsTests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+private final class FakeTouchAdapter: DiagnosticAdapter {
+    enum Failure: Error { case denied }
+    var denied = false
+    var cleaned = false
+    func prepare() async throws {
+        if denied { throw Failure.denied }
     }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    func execute() async throws -> TouchCoverage {
+        TouchCoverage(reachable: [0, 1, 2], sampled: [0, 2])
     }
+    func cleanup() async { cleaned = true }
+}
 
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-    }
-
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
+final class TouchRuleTests: XCTestCase {
+    func testNoInterpolationOrEmptyPass() async throws {
+        let adapter = FakeTouchAdapter()
+        let sample = try await adapter.collect()
+        XCTAssertTrue(adapter.cleaned)
+        XCTAssertEqual(sample.gaps, [1])
+        XCTAssertEqual(sample.evaluate(), .unverified(.missingInput))
+        XCTAssertEqual(TouchCoverage(reachable: [], sampled: []).evaluate(), .unverified(.missingInput))
+        let complete = TouchCoverage(reachable: [0, 2], sampled: [0, 2])
+        XCTAssertEqual(complete.evaluate(), .pass)
+        for reason in [BlockReason.denied, .timedOut, .interrupted, .offline, .skipped] {
+            XCTAssertEqual(complete.evaluate(interruption: reason), .unverified(reason))
         }
     }
 
+    func testCleanupOnDenial() async throws {
+        let adapter = FakeTouchAdapter()
+        adapter.denied = true
+        do {
+            _ = try await adapter.collect()
+            XCTFail("Denied preparation must stop execution")
+        } catch FakeTouchAdapter.Failure.denied {
+            XCTAssertTrue(adapter.cleaned)
+        }
+    }
 }
