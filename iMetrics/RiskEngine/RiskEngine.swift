@@ -41,6 +41,11 @@ struct ReportSnapshot: Codable {
     let omitted: [String]
     let outcomes: [String: Outcome]
     let concerns: [Concern]
+    let planReasons: [String: String]?
+
+    func planReason(_ id: String) -> String {
+        planReasons?[id] ?? "No recorded reason"
+    }
 
     var verdict: Verdict {
         concerns.map(\.verdict).min { $0.rawValue < $1.rawValue } ?? .noIssueInTestedScope
@@ -128,6 +133,7 @@ enum RiskEngine {
         return ReportSnapshot(id: UUID(), sessionID: sessionID, generatedAt: date, policyVersion: 1,
                               catalogVersion: Catalog.version, registryVersion: Registry.version,
                               scope: plan.scope, handoverConfirmed: handoverConfirmed, attempts: attempts,
-                              omitted: plan.omitted, outcomes: outcomes, concerns: concerns)
+                              omitted: plan.omitted, outcomes: outcomes, concerns: concerns,
+                              planReasons: Dictionary(uniqueKeysWithValues: plan.selected.map { ($0, plan.reason(for: $0)) }))
     }
 }

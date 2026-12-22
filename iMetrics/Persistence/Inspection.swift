@@ -50,14 +50,19 @@ struct Inspection: Codable, Identifiable {
     var name: String?
     var consent: Consent?
     var preflight: Preflight?
+    var deviceDetails: DeviceDetails?
+    var guided: [GuidedRecord]?
+    var patterns: [DisplayObservation]?
+    var pendingPattern: Pattern?
+    var thermalStopAt: Date?
 
     var title: String { name ?? "\(scope.rawValue.capitalized) inspection" }
     var modelLabel: String { Registry.profile(for: model)?.name ?? (simulator ? "Simulator" : "Unconfirmed model") }
-    var stopped: Bool { safetyStop || records.contains { $0.unsafe } }
+    var stopped: Bool { thermalStopAt != nil || safetyStop || records.contains { $0.unsafe } || observations.contains { $0.attempt.finding == .unsafe } }
 
     var plan: InspectionPlan {
         InspectionPlan(scope: scope, identifier: model, osMajor: Int(os.split(separator: ".").first ?? "") ?? 0,
-                       hasSecondPhone: secondPhone)
+                       hasSecondPhone: secondPhone, accessories: deviceDetails?.accessories)
     }
 
     func snapshot(at date: Date) -> ReportSnapshot {
@@ -68,6 +73,12 @@ struct Inspection: Codable, Identifiable {
         }
         if let preflight {
             attempts += preflight.concerns(at: created)
+        }
+        attempts += observations.map(\.attempt)
+        attempts += displayHistory.map(\.attempt)
+        if let date = thermalStopAt {
+            attempts.append(Attempt(id: id, testID: "BT-11", observedAt: date, source: .app,
+                                    outcome: .warning, finding: .unsafe))
         }
         return RiskEngine.evaluate(sessionID: id, plan: plan, attempts: attempts,
                                    handoverConfirmed: false, at: date)

@@ -9,6 +9,7 @@ final class PilotModel: ObservableObject {
     @Published var tab = Tab.home
     @Published private(set) var library = InspectionLibrary()
     var session: Inspection? { library.active }
+    @Published var details = DeviceDetails()
     @Published var preflight = Preflight()
     private var consent: Consent?
     private var generation = 0
@@ -127,17 +128,22 @@ final class PilotModel: ObservableObject {
     func create(unsafe: Bool) {
         guard session == nil, let consent else { return }
         let (simulator, model) = Self.device
+        if !preflight.buying { details.askingPrice = nil }
+        if !details.discrepancies(identifier: model).isEmpty {
+            preflight.identity = .mismatch
+        }
         let inspection = Inspection(id: UUID(), created: Date(), scope: scope, secondPhone: secondPhone,
                                     model: model, os: UIDevice.current.systemVersion,
                                     build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown",
                                     simulator: simulator, safetyStop: unsafe,
-                                    consent: consent, preflight: preflight)
+                                    consent: consent, preflight: preflight, deviceDetails: details)
         commit(inspection, page: unsafe ? .results : .overview)
     }
 
     func newInspection() {
         guard session == nil else { return }
         secondPhone = false
+        details = DeviceDetails()
         preflight = Preflight()
         consent = nil
         tab = .inspect
@@ -175,13 +181,69 @@ final class PilotModel: ObservableObject {
 
     func stopBeforeCapture() {
         guard var next = session, !running else { return }
+        interruptPattern(&next)
         next.safetyStop = true
         next.safetyDate = Date()
         commit(next, page: .results)
     }
 
+    func stopForThermalState() {
+        guard hot, !busy, !running, var next = session, !next.stopped else { return }
+        interruptPattern(&next)
+        next.thermalStopAt = Date()
+        commit(next, page: .results)
+    }
+
+    private func interruptPattern(_ session: inout Inspection) {
+        if let pattern = session.pendingPattern {
+            _ = session.recordPattern(pattern, response: .interrupted, at: Date())
+        }
+    }
+
+    func beginPattern(_ pattern: Pattern) async -> Bool {
+        guard !running, !busy, active, sameEnvironment, !needsConsent,
+              var next = session, !next.stopped, next.pending == nil, next.pendingPattern == nil else { return false }
+        guard !hot else { stopForThermalState(); return false }
+        let token = generation
+        next.pendingPattern = pattern
+        var updated = library
+        updated.active = next
+        busy = true
+        do {
+            try await store.save(updated)
+            library = updated
+            busy = false
+        } catch {
+            busy = false
+            tab = .home
+            page = .home
+            self.error = "Cannot start the pattern until the inspection is saved."
+            retry = { [weak self] in Task { await self?.load() } }
+            return false
+        }
+        guard active, generation == token, !Task.isCancelled, !hot else {
+            savePattern(pattern, response: .interrupted)
+            return false
+        }
+        return true
+    }
+
+    func savePattern(_ pattern: Pattern, response: DisplayObservation.Response) {
+        guard !running, !busy, sameEnvironment, var next = session else { return }
+        guard !hot else { stopForThermalState(); return }
+        guard next.recordPattern(pattern, response: response, at: Date()) else { return }
+        commit(next, page: .results)
+    }
+
+    func saveObservation(_ id: String, answer: String? = nil, value: Int? = nil) -> Bool {
+        guard !busy, !running, active, sameEnvironment, var next = session,
+              next.record(id, answer: answer, value: value, at: Date()) else { return false }
+        commit(next, page: .results)
+        return true
+    }
+
     func prepare(skip: Bool) {
-        guard var next = session, !needsConsent, sameEnvironment, !busy, !running, next.pending == nil,
+        guard var next = session, !needsConsent, sameEnvironment, !busy, !running, next.pending == nil, next.pendingPattern == nil,
               next.snapshot(at: Date()).verdict != .stop else { return }
         cells = []
         next.pending = Date()

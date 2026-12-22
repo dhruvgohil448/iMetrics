@@ -50,7 +50,7 @@ struct InspectionLibrary: Codable {
     var history: [ArchivedInspection] = []
 
     mutating func archive(at date: Date) {
-        guard let active, active.pending == nil else { return }
+        guard let active, active.pending == nil, active.pendingPattern == nil else { return }
         history.insert(ArchivedInspection(session: active, report: active.snapshot(at: date)), at: 0)
         self.active = nil
     }
@@ -59,11 +59,42 @@ struct InspectionLibrary: Codable {
         guard version == 2 else { throw CocoaError(.fileReadUnsupportedScheme) }
         let sessions = history.map(\.session) + [active].compactMap { $0 }
         guard Set(sessions.map(\.id)).count == sessions.count,
-              history.allSatisfy({ $0.session.pending == nil && $0.report.sessionID == $0.id }) else {
+              history.allSatisfy({ $0.session.pending == nil && $0.session.pendingPattern == nil && $0.report.sessionID == $0.id }) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         for session in sessions {
+            if session.pendingPattern != nil && (session.pending != nil || session.stopped || session.consent?.version != 1) {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             var seen = Set<UUID>()
+            var previous: [String: UUID] = [:]
+            let allowed = Guide.selected(for: session)
+            for entry in session.observations {
+                let id = entry.attempt.testID
+                guard entry.sessionID == session.id, entry.version == 1,
+                      let guide = allowed.first(where: { $0.id == id }),
+                      guide.source == entry.attempt.source,
+                      entry.retryOf == previous[id], seen.insert(entry.id).inserted else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                if let number = entry.value {
+                    guard guide.range?.contains(number) == true, entry.attempt.outcome == .pass,
+                          entry.attempt.finding == nil else { throw CocoaError(.fileReadCorruptFile) }
+                } else {
+                    guard guide.answers.contains(where: {
+                        $0.label == entry.answer && $0.outcome == entry.attempt.outcome && $0.finding == entry.attempt.finding
+                    }) else { throw CocoaError(.fileReadCorruptFile) }
+                }
+                previous[id] = entry.id
+            }
+            var previousColor: [Pattern: UUID] = [:]
+            for entry in session.displayHistory {
+                guard entry.protocolVersion == 1, entry.sessionID == session.id,
+                      entry.retryOf == previousColor[entry.pattern], seen.insert(entry.id).inserted else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                previousColor[entry.pattern] = entry.id
+            }
             for record in session.records {
                 guard record.cells.isSubset(of: TouchGrid.cells),
                       record.sessionID == nil || record.sessionID == session.id,
@@ -112,7 +143,13 @@ actor InspectionStore {
         if interrupted {
             library.active?.finish(cells: [], reason: .interrupted, durationMS: nil, at: Date())
         }
-        if interrupted || version == nil { try save(library) }
+        let color = library.active?.pendingPattern
+        if let color {
+            guard library.active?.recordPattern(color, response: .interrupted, at: Date()) == true else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
+        if interrupted || color != nil || version == nil { try save(library) }
         return library
     }
 }

@@ -11,13 +11,13 @@ extension View {
 
 struct IconTile: View {
     let symbol: String
-    var color = Theme.accent
+    var color = Theme.solid
     var body: some View {
         Image(systemName: symbol)
             .font(.body.weight(.semibold))
             .foregroundStyle(color)
             .frame(width: 36, height: 36)
-            .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 11))
+            .background(color.opacity(0.11), in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -26,7 +26,7 @@ struct InstrumentRow: View {
     let title: String
     let symbol: String
     var detail: String? = nil
-    var color = Theme.accent
+    var color = Theme.solid
     var chevron = false
 
     var body: some View {
@@ -50,88 +50,48 @@ struct InstrumentRow: View {
 }
 
 struct InstrumentHero: View {
-    enum Art { case phone, stop, touch, pause, shield }
+    enum Art { case phone, stop, touch, pause, shield, consent }
     let art: Art
     let eyebrow: String
     let title: String
     let detail: String
     @Environment(\.dynamicTypeSize) private var size
-    private var warm: Bool { art == .stop || art == .pause }
-    private var tint: Color {
-        if art == .stop { return Color(red: 1, green: 0.47, blue: 0.43) }
-        return art == .pause ? Color.orange : Color(red: 0.32, green: 0.75, blue: 1)
+
+    private var drawing: Sketch.Subject {
+        switch art {
+        case .stop, .shield: .safe
+        case .pause, .consent: .archive
+        case .phone, .touch: .quick
+        }
+    }
+
+    private var background: Color {
+        switch art {
+        case .phone: Theme.peach
+        case .shield, .consent: Theme.mint
+        case .stop: Theme.coral
+        case .touch: Theme.lilac
+        case .pause: Theme.yellow
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(eyebrow.uppercased())
-                .font(.caption2.bold()).tracking(1.5).foregroundStyle(tint)
-            Text(title).font(.title.bold()).tracking(-0.6).fixedSize(horizontal: false, vertical: true)
-            Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.88))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.white)
-        .padding(.trailing, size.isAccessibilitySize ? 0 : 100)
-        .padding(20)
-        .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
-        .background(alignment: .trailing) {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(eyebrow, systemImage: art == .stop ? "exclamationmark.triangle" : "circle.dotted")
+                    .font(.subheadline.weight(.medium))
+                Text(title).font(.system(.title, design: .rounded, weight: .semibold)).tracking(-0.9)
+                Text(detail).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
             if !size.isAccessibilitySize {
-                ZStack {
-                    ForEach(0..<6, id: \.self) { i in
-                        Circle().stroke(tint.opacity(0.23 - Double(i) * 0.032), lineWidth: 1)
-                            .frame(width: CGFloat(84 + i * 34), height: CGFloat(84 + i * 34))
-                    }
-                    if art == .phone {
-                        DeviceArtwork()
-                    } else if art == .touch {
-                        Image(systemName: "hand.draw.fill").font(.system(size: 44)).foregroundStyle(tint)
-                    } else {
-                        Image(systemName: art == .stop ? "exclamationmark.octagon.fill" :
-                                art == .pause ? "pause.circle.fill" : "shield.lefthalf.filled")
-                            .font(.system(size: 56))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(art == .shield ? tint : Color(red: 0.1, green: 0.1, blue: 0.16), tint)
-                    }
-                }
-                .frame(width: 120)
-                .accessibilityHidden(true)
+                Sketch(subject: drawing)
+                    .frame(width: 88, height: 88)
             }
         }
-        .background(
-            RadialGradient(colors: [tint.opacity(warm ? 0.23 : 0.32), .clear],
-                           center: .trailing, startRadius: 10, endRadius: 230)
-        )
-        .background(Color(red: 0.048, green: 0.092, blue: 0.17))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-    }
-}
-
-private struct DeviceArtwork: View {
-    var body: some View {
-        ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 17)
-                .fill(LinearGradient(colors: [.white, .gray, .white, .gray],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .offset(x: -3, y: 2)
-            RoundedRectangle(cornerRadius: 17).fill(.black)
-                .overlay(RoundedRectangle(cornerRadius: 17).stroke(.white.opacity(0.6)))
-            ZStack {
-                LinearGradient(colors: [Color.indigo, Theme.accent, Color.cyan],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                ForEach(0..<7, id: \.self) { i in
-                    Circle().stroke(.white.opacity(0.33), lineWidth: 1)
-                        .frame(width: CGFloat(32 + i * 16)).offset(x: -24, y: 28)
-                }
-                Image(systemName: "waveform.path.ecg").font(.title).foregroundStyle(.white)
-            }
-            .frame(width: 63, height: 136)
-            .clipShape(RoundedRectangle(cornerRadius: 14)).padding(4)
-            Capsule().fill(.black).frame(width: 23, height: 6).padding(.top, 8)
-        }
-        .frame(width: 71, height: 144)
-        .rotation3DEffect(.degrees(-16), axis: (x: 0, y: 1, z: 0), perspective: 0.3)
-        .rotationEffect(.degrees(12))
-        .shadow(color: .black.opacity(0.35), radius: 8, x: -4, y: 6)
+        .foregroundStyle(Theme.solid)
+        .padding(22)
+        .background(background, in: RoundedRectangle(cornerRadius: 32))
     }
 }
 
@@ -139,35 +99,36 @@ struct CoveragePanel: View {
     let report: ReportSnapshot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Inspection coverage").font(.headline)
                 Spacer()
                 Text(report.scope.rawValue.capitalized).font(.caption.bold())
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.background, in: Capsule())
+                    .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.lilac, in: Capsule())
             }
-            HStack(spacing: 0) {
-                metric(report.tested, "Evaluated")
-                Divider()
-                metric(report.eligible - report.tested, "Unverified")
-                Divider()
-                metric(report.omitted.count, "Outside scope")
+            HStack(alignment: .bottom, spacing: 10) {
+                Text("\(report.tested)").font(.system(.largeTitle, design: .rounded)).monospacedDigit()
+                Text("of \(report.eligible) evaluated").font(.subheadline).padding(.bottom, 5)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            ProgressView(value: Double(report.tested), total: Double(max(report.eligible, 1)))
-                .accessibilityLabel("Checks evaluated")
-                .accessibilityValue("\(report.tested) of \(report.eligible)")
+            Canvas { canvas, size in
+                let columns = Int(ceil(Double(report.eligible) / 3))
+                let step = min(size.height / 3, size.width / CGFloat(max(1, columns)))
+                for index in 0..<report.eligible {
+                    let rect = CGRect(x: CGFloat(index % columns) * step, y: CGFloat(index / columns) * step,
+                                      width: step - 1, height: step - 1)
+                    let path = Path(ellipseIn: rect)
+                    if index < report.tested {
+                        canvas.fill(path, with: .color(Theme.solid))
+                    } else {
+                        canvas.stroke(Path(ellipseIn: rect.insetBy(dx: 0.6, dy: 0.6)), with: .color(Theme.solid.opacity(0.24)), lineWidth: 1)
+                    }
+                }
+            }
+            .frame(height: report.eligible > 60 ? 36 : 51)
+            .accessibilityHidden(true)
+            Text("\(report.eligible - report.tested) unverified  ·  \(report.omitted.count) outside scope")
+                .font(.subheadline).foregroundStyle(Theme.muted)
         }
-        .panel()
-    }
-
-    private func metric(_ number: Int, _ name: String) -> some View {
-        VStack(spacing: 3) {
-            Text(number.formatted()).font(.title2.bold()).monospacedDigit()
-            Text(name).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .panel(20)
     }
 }

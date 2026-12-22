@@ -3,7 +3,7 @@ import SwiftUI
 enum Theme {
     static let spacing: CGFloat = 8
     static let margin: CGFloat = 16
-    static let radius: CGFloat = 20
+    static let radius: CGFloat = 28
     static let target: CGFloat = 44
 
     static func adaptive(_ light: Int, _ dark: Int, contrast: UIColor) -> Color {

@@ -10,7 +10,7 @@ struct ReportHistory: View {
     private var matches: [ArchivedInspection] {
         model.library.history.filter { item in
             let session = item.session
-            let fields = [session.title, session.modelLabel, session.created.formatted(),
+            let fields = [session.title, session.modelLabel, session.deviceDetails?.summary ?? "", session.created.formatted(),
                           session.created.ISO8601Format()]
             return (!safetyOnly || item.report.verdict == .stop) &&
                 (search.isEmpty || fields.contains { $0.localizedCaseInsensitiveContains(search) })
@@ -46,7 +46,7 @@ struct ReportHistory: View {
                             Text(item.session.title).font(.headline)
                             Text(item.session.modelLabel)
                             Text(item.session.created.formatted()).font(.subheadline)
-                            Label(item.report.verdict == .stop ? "Safety stop" : "Unverified",
+                            Label(item.report.recommendation,
                                   systemImage: item.report.verdict == .stop ? "exclamationmark.octagon" : "questionmark.circle")
                         }
                     }
@@ -70,14 +70,15 @@ struct ReportHistory: View {
 
 struct ArchivedDetail: View {
     let item: ArchivedInspection
+    @State private var showPlan = false
     @State private var pdf: PilotPDF?
 
     var body: some View {
         List {
             Section {
-                InstrumentHero(art: item.report.verdict == .stop ? .stop : .pause,
+                InstrumentHero(art: item.report.verdict.rawValue <= Verdict.doNotProceed.rawValue ? .stop : .pause,
                                eyebrow: "Development only",
-                               title: item.report.verdict == .stop ? "Stop testing" : "Pause payment",
+                               title: item.report.recommendation,
                                detail: item.report.verdict == .stop ? "Stop charging and seek service." : "Ownership and handover remain unverified.")
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
@@ -86,12 +87,31 @@ struct ArchivedDetail: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section("Read-only snapshot") {
+                Button("Review inspection plan") { showPlan = true }
                 InstrumentRow(title: item.session.modelLabel + " · iOS " + item.session.os, symbol: "iphone",
                               detail: "Archived " + item.report.generatedAt.formatted())
                 Button {
                     pdf = PilotPDF(session: item.session, at: item.report.generatedAt, snapshot: item.report)
                 } label: {
                     InstrumentRow(title: "Preview development PDF", symbol: "doc.richtext", chevron: true)
+                }
+            }
+            if let details = item.session.deviceDetails, !details.summary.isEmpty || details.askingPrice != nil {
+                Section("Buyer-entered details") {
+                    if !details.summary.isEmpty { Text(details.summary) }
+                    if let amount = details.askingPrice { Text(amount.formatted(.currency(code: details.currency))) }
+                }
+            }
+            if !item.session.observations.isEmpty {
+                Section("Guided observations") {
+                    ObservationHistory(records: item.session.observations)
+                }
+            }
+            if !item.session.displayHistory.isEmpty {
+                Section("Buyer display observations") {
+                    ForEach(item.session.displayHistory) { entry in
+                        Text(entry.summary + " · " + entry.observedAt.formatted())
+                    }
                 }
             }
             Section("Touch history") {
@@ -112,6 +132,7 @@ struct ArchivedDetail: View {
         .background(Theme.background)
         .navigationTitle(item.session.title)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showPlan) { ScopeView(report: item.report, session: item.session) }
         .sheet(item: $pdf) { preview in
             NavigationStack {
                 PDFPreview(pdf: preview).toolbar { Button("Done") { pdf = nil } }

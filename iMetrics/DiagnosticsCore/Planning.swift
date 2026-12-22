@@ -1,32 +1,23 @@
 import Foundation
 
 enum Capability: String, Codable { case present, absent, unknown }
-enum Control: String { case silentSwitch, action, cameraControl }
 enum Scope: String, Codable { case quick, full }
 
-struct ModelProfile {
-    let name: String
-    let controls: Set<Control>
-    let refreshHz: Int
-    let telephoto: Bool
-    let minimumOS: Int
-}
+enum Accessory: String, Codable, Hashable {
+    case secondPhone = "Second phone"
+    case charger = "Cable and charger"
+    case wifi = "Trusted Wi-Fi"
+    case bluetooth = "Bluetooth accessory"
+    case pad = "Wireless charging pad"
 
-enum Registry {
-    static let version = 1
-    // Expected controls only, from SRS §5. No regional assumptions or field validation.
-    static func profile(for identifier: String) -> ModelProfile? {
-        switch identifier {
-        case "iPhone15,4", "iPhone15,5":
-            return ModelProfile(name: identifier == "iPhone15,4" ? "iPhone 15" : "iPhone 15 Plus",
-                                controls: [.silentSwitch], refreshHz: 60, telephoto: false, minimumOS: 17)
-        case "iPhone16,1", "iPhone16,2":
-            return ModelProfile(name: identifier == "iPhone16,1" ? "iPhone 15 Pro" : "iPhone 15 Pro Max",
-                                controls: [.action], refreshHz: 120, telephoto: true, minimumOS: 17)
-        case "iPhone17,3", "iPhone17,4":
-            return ModelProfile(name: identifier == "iPhone17,3" ? "iPhone 16" : "iPhone 16 Plus",
-                                controls: [.action, .cameraControl], refreshHz: 60, telephoto: false, minimumOS: 18)
-        default: return nil
+    static func required(for id: String) -> Accessory? {
+        switch id {
+        case "AU-02", "AU-03", "NW-05": .secondPhone
+        case "BT-07", "BT-08": .charger
+        case "NW-01", "NW-02": .wifi
+        case "NW-07": .bluetooth
+        case "BT-10": .pad
+        default: nil
         }
     }
 }
@@ -40,14 +31,28 @@ struct InspectionPlan {
     let selected: [String]
     let omitted: [String]
     let unavailable: [String: Availability]
+    let missing: [String: Accessory]
+
+    func reason(for id: String) -> String {
+        if let item = missing[id] { return item.rawValue + " needed" }
+        switch unavailable[id] {
+        case .unknownModel: return "Model unverified"
+        case .incompatibleOS: return "OS incompatible"
+        case .confirmedAbsent: return "Feature absent"
+        case .missingAccessory: return "Accessory needed"
+        case .awaitingValidation: return "Awaiting validation"
+        case nil: return "Unverified"
+        }
+    }
 
     init(scope: Scope, identifier: String, osMajor: Int, hasSecondPhone: Bool,
-         cameraControl: Capability = .unknown) {
+         cameraControl: Capability = .unknown, accessories: Set<Accessory>? = nil) {
         self.scope = scope
         let profile = Registry.profile(for: identifier)
         var included = [String]()
         var excluded = [String]()
         var reasons = [String: Availability]()
+        var needs = [String: Accessory]()
         for test in Catalog.all {
             let id = test.id
             guard test.depth == .quick || (scope == .full && test.depth == .full) else {
@@ -55,6 +60,12 @@ struct InspectionPlan {
                 continue
             }
             included.append(id)
+            if let item = Accessory.required(for: id),
+               item == .secondPhone ? !hasSecondPhone : accessories?.contains(item) == false {
+                needs[id] = item
+                reasons[id] = .missingAccessory
+                continue
+            }
             guard let profile else {
                 reasons[id] = .unknownModel
                 continue
@@ -63,8 +74,6 @@ struct InspectionPlan {
                 reasons[id] = .incompatibleOS
             } else if id == "CT-03", cameraControl == .absent, !profile.controls.contains(.cameraControl) {
                 reasons[id] = .confirmedAbsent
-            } else if ["AU-02", "AU-03", "NW-05"].contains(id), !hasSecondPhone {
-                reasons[id] = .missingAccessory
             } else {
                 reasons[id] = .awaitingValidation
             }
@@ -72,6 +81,7 @@ struct InspectionPlan {
         selected = ["PH-09", "BT-11"] + included.filter { !["PH-09", "BT-11"].contains($0) }
         omitted = excluded
         unavailable = reasons
+        missing = needs
     }
 }
 
