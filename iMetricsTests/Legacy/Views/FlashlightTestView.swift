@@ -6,12 +6,14 @@ struct FlashlightTestView: View {
     @Binding var feature: TestFeature
     @Binding var isPresented: Bool
     
-    @State private var testResult: TestStatus = .notRun
+    @State private var awaitingObservation = false
     @State private var errorMessage: String? = nil
 
     var body: some View {
         VStack(spacing: 20) {
-            if testResult == .notRun {
+            if let errorMessage {
+                Text(errorMessage)
+            } else if !awaitingObservation {
                 Text("The flashlight will turn on for 3 seconds.")
                     .font(.title2)
                     .multilineTextAlignment(.center)
@@ -19,16 +21,6 @@ struct FlashlightTestView: View {
                 Button("Start Test") { runTest() }
                     .font(.headline)
             } else {
-                Text(testResult == .passed ? "Test Passed ✅" : "Test Failed ❌")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                
-                if let errorMessage = errorMessage {
-                    Text(errorMessage)
-                        .foregroundColor(.red)
-                        .padding()
-                }
-                
                 Text("Did the flashlight turn on correctly?")
                 HStack(spacing: 40) {
                     Button("Yes") {
@@ -53,25 +45,21 @@ struct FlashlightTestView: View {
     private func runTest() {
         guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else {
             errorMessage = "This device does not have a flashlight."
-            testResult = .failed
-            feature.status = .failed
             return
         }
 
         do {
             try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
             try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
-            device.unlockForConfiguration()
             
             // Wait for 3 seconds then turn it off
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 turnOffTorch()
-                testResult = .passed // Mark as passed, pending user confirmation
+                awaitingObservation = true
             }
         } catch {
             errorMessage = "Could not activate the flashlight: \(error.localizedDescription)"
-            testResult = .failed
-            feature.status = .failed
         }
     }
     

@@ -30,22 +30,9 @@ final class BrightnessTest: XCTestCase {
     }
 
     func testBrightnessAdjustment() throws {
-        // This is a placeholder for a functional test.
-        // The actual implementation will require interacting with the device's brightness controls.
-        
-        // 1. Get the initial brightness level.
-        // let initialBrightness = UIScreen.main.brightness
-        
-        // 2. Set a new brightness level.
-        // let newBrightness = initialBrightness + 0.1
-        // UIScreen.main.brightness = newBrightness
-        
-        // 3. Assert that the brightness level has changed.
-        // XCTAssertEqual(UIScreen.main.brightness, newBrightness, accuracy: 0.01)
-        
-        // 4. Restore the initial brightness level.
-        // UIScreen.main.brightness = initialBrightness
-        
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Brightness requires a physical screen")
+        #else
         let initialBrightness = UIScreen.main.brightness
         
         // Set a new brightness level
@@ -58,8 +45,12 @@ final class BrightnessTest: XCTestCase {
         // Restore the initial brightness level
         UIScreen.main.brightness = initialBrightness
         XCTAssertEqual(UIScreen.main.brightness, initialBrightness, accuracy: 0.01, "The brightness should be restored to the initial value.")
+        #endif
     }
-    func testSetBrightness() {
+    func testSetBrightness() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Brightness requires a physical screen")
+        #else
         let initialBrightness = UIScreen.main.brightness
         
         // Set brightness to a specific value
@@ -71,6 +62,7 @@ final class BrightnessTest: XCTestCase {
         
         // Restore initial brightness
         UIScreen.main.brightness = initialBrightness
+        #endif
     }
 
 }

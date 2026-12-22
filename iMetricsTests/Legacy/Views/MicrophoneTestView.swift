@@ -105,7 +105,7 @@ struct MicrophoneTestView: View {
         .onAppear {
             // The view model already requests permissions on init.
         }
-        .onChange(of: viewModel.testResult) { result in
+        .onChange(of: viewModel.testResult) { _, result in
             if result == .success {
                 showResultAlert = true
             }

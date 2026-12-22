@@ -96,7 +96,7 @@ class MicrophoneTestViewModel: ObservableObject {
     // MARK: - Private Methods
     private func requestPermissions() {
         SFSpeechRecognizer.requestAuthorization { authStatus in
-            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+            AVAudioApplication.requestRecordPermission { granted in
                 DispatchQueue.main.async {
                     self.hasPermission = (authStatus == .authorized && granted)
                     if !self.hasPermission {
