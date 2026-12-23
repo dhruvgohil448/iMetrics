@@ -68,7 +68,7 @@ struct InspectionLibrary: Codable {
             }
             var seen = Set<UUID>()
             var previous: [String: UUID] = [:]
-            let allowed = Guide.selected(for: session)
+            let allowed = Guide.recordable(for: session)
             for entry in session.observations {
                 let id = entry.attempt.testID
                 guard entry.sessionID == session.id, entry.version == 1,
@@ -87,19 +87,24 @@ struct InspectionLibrary: Codable {
                 }
                 previous[id] = entry.id
             }
-            var previousColor: [Pattern: UUID] = [:]
+            if session.pendingScreen != nil && session.pending == nil && session.pendingPattern == nil {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            var previousColor: [InspectionScreen?: [Pattern: UUID]] = [:]
             for entry in session.displayHistory {
                 guard entry.protocolVersion == 1, entry.sessionID == session.id,
-                      entry.retryOf == previousColor[entry.pattern], seen.insert(entry.id).inserted else {
+                      entry.retryOf == previousColor[entry.screen, default: [:]][entry.pattern], seen.insert(entry.id).inserted else {
                     throw CocoaError(.fileReadCorruptFile)
                 }
-                previousColor[entry.pattern] = entry.id
+                previousColor[entry.screen, default: [:]][entry.pattern] = entry.id
             }
+            var previousTouch: [InspectionScreen?: UUID] = [:]
             for record in session.records {
                 guard record.cells.isSubset(of: TouchGrid.cells),
                       record.sessionID == nil || record.sessionID == session.id,
-                      record.retryOf.map({ seen.contains($0) }) ?? true,
+                      record.retryOf == nil || record.retryOf == previousTouch[record.screen],
                       seen.insert(record.id).inserted else { throw CocoaError(.fileReadCorruptFile) }
+                previousTouch[record.screen] = record.id
             }
         }
     }

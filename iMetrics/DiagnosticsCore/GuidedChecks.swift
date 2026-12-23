@@ -145,6 +145,7 @@ struct Guide: Identifiable {
             guard guide.group == .controls else { return true }
             guard !session.simulator, let profile,
                   let major = Int(session.os.split(separator: ".").first ?? ""), major >= profile.minimumOS else { return false }
+            if guide.id == "CT-02" { return !profile.controls.isDisjoint(with: [.action, .silentSwitch]) }
             return guide.id != "CT-03" || profile.controls.contains(.cameraControl)
         }
     }
@@ -182,7 +183,7 @@ extension Inspection {
 
     mutating func record(_ id: String, answer: String? = nil, value: Int? = nil, at date: Date) -> Bool {
         guard !stopped, consent?.version == 1, pending == nil, pendingPattern == nil,
-              let guide = Guide.selected(for: self).first(where: { $0.id == id }) else { return false }
+              let guide = Guide.recordable(for: self).first(where: { $0.id == id }) else { return false }
         let response: Guide.Answer
         if let value {
             guard guide.range?.contains(value) == true, answer == nil else { return false }

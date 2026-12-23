@@ -5,10 +5,17 @@ struct PilotView: View {
     @StateObject private var model = PilotModel()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
+    @State private var biometrics = false
+    private enum ScreenAction { case touch, skip, colors }
+    @State private var screenAction: ScreenAction?
     @State private var motion = false
+    @State private var voice = false
+    @State private var camera = false
+    @State private var power = false
     @State private var showDetails = false
     @State private var showDisplay = false
     @State private var showPlan = false
+    @State private var walkthrough = false
     @State private var showGuides = false
     @State private var deleting = false
     @State private var pdf: PilotPDF?
@@ -41,9 +48,32 @@ struct PilotView: View {
         .confirmationDialog("Keep a read-only copy and end this inspection?", isPresented: $archiving, titleVisibility: .visible) {
             Button("Archive and finish", action: model.archive)
         }
+        .sheet(isPresented: $biometrics) { BiometryPanel(model: model) }
+        .sheet(isPresented: $voice) { VoiceCheck(model: model) }
+        .sheet(isPresented: $camera) { CameraCheck(model: model) }
+        .sheet(isPresented: $power) {
+            NavigationStack {
+                ScrollView { DeviceReadings(model: model).padding() }
+                    .background(Theme.background)
+                    .navigationTitle("Battery & device")
+                    .toolbar { Button("Done") { power = false } }
+            }
+        }
         .sheet(isPresented: $motion) { MotionPanel(model: model) }
         .sheet(isPresented: $showDetails) {
             DeviceForm(details: $model.details, secondPhone: $model.secondPhone, buying: model.preflight.buying)
+        }
+        .confirmationDialog("Which screen are you using?", isPresented: Binding(
+            get: { screenAction != nil }, set: { if !$0 { screenAction = nil } }
+        ), titleVisibility: .visible, presenting: screenAction) { action in
+            ForEach(InspectionScreen.allCases, id: \.self) { screen in
+                Button(screen.rawValue + " display") {
+                    model.screen = screen
+                    begin(action)
+                }
+            }
+        } message: { _ in
+            Text("Review each display separately. Keep the phone in the same position until you finish this check.")
         }
         .sheet(isPresented: $showDisplay) { DisplayGuide(model: model) }
         .sheet(isPresented: $showPlan) {
@@ -51,12 +81,14 @@ struct PilotView: View {
                 ScopeView(report: session.snapshot(at: Date()), session: session)
             }
         }
+        .sheet(isPresented: $walkthrough) { GuidedWalkthrough(model: model) }
         .sheet(isPresented: $showGuides) { GuideList(model: model) }
         .sheet(isPresented: $settings) {
             NavigationStack {
                 List {
                     Section("Privacy") {
-                        Text("Pilot data stays in this app. No account or tracking. The PDF preview is for development only.")
+                        NavigationLink("How your data is used") { PrivacyNotice() }
+                        Text("No account or tracking. Device backups may include saved inspections.")
                         Button("Delete all inspections", role: .destructive) { eraseAll = true }
                     }
                     Section("Accessibility") {
@@ -82,14 +114,7 @@ struct PilotView: View {
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             if model.running && model.hot { model.finish(.unavailable) }
         }
-        .sheet(item: $pdf) { preview in
-            NavigationStack {
-                PDFPreview(pdf: preview)
-                    .navigationTitle("Development preview")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Done") { pdf = nil } }
-            }
-        }
+        .sheet(item: $pdf) { preview in DevelopmentPreview(pdf: preview) }
         .confirmationDialog("Delete this inspection and its attempts?", isPresented: $deleting) {
             Button("Delete inspection", role: .destructive) { model.delete() }
         }
@@ -195,6 +220,11 @@ struct PilotView: View {
                 if session.stopped {
                     action("View results") { open(true) }
                 } else {
+                    let progress = GuideProgress(session)
+                    if !blocked, model.sameEnvironment, !model.needsConsent, let next = progress.next {
+                        InstrumentRow(title: "Next · " + next.title, symbol: "bookmark",
+                                      detail: progress.summary).panel(12)
+                    }
                     action("Resume inspection") { open(false) }
                 }
                 CoveragePanel(report: savedReport)
@@ -241,7 +271,7 @@ struct PilotView: View {
                 if !model.details.summary.isEmpty { Text(model.details.summary).font(.footnote) }
             }.panel()
             InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
-                          detail: "Device details, price, consent, answers, times and touch cells. Delete in Settings.")
+                          detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
             action("I have permission", model.grantConsent)
         }
     }
@@ -287,9 +317,40 @@ struct PilotView: View {
         }
     }
 
+    private func chooseScreen(_ action: ScreenAction) {
+        if model.dualDisplay { screenAction = action } else { begin(action) }
+    }
+
+    private func begin(_ action: ScreenAction) {
+        switch action {
+        case .colors: showDisplay = true
+        case .touch: model.prepare(skip: false)
+        case .skip: model.prepare(skip: true)
+        }
+    }
+
+    private func checkTile(_ title: String, _ symbol: String, _ detail: String, _ color: Color,
+                           perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: symbol).font(.headline)
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.caption)
+                }
+                Text(title).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Theme.muted)
+            }
+            .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(color, in: RoundedRectangle(cornerRadius: 20))
+        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(detail)
+    }
+
     @ViewBuilder private func inspection(_ session: Inspection, results: Bool) -> some View {
         let snapshot = session.snapshot(at: Date())
         let stopped = snapshot.verdict == .stop
+        let progress = GuideProgress(session)
+        let canGuide = model.sameEnvironment && !model.needsConsent && snapshot.verdict != .doNotProceed && !stopped
         if stopped {
             InstrumentHero(art: .stop, eyebrow: "Safety stop", title: "Stop testing",
                            detail: "Disconnect the charger. Have a qualified technician inspect the phone before proceeding.")
@@ -299,9 +360,15 @@ struct PilotView: View {
         } else if results {
             InstrumentHero(art: .pause, eyebrow: "Partial results", title: "Pause before payment",
                            detail: "Confirm ownership and activation before paying.")
+        } else if canGuide, let next = progress.next {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(session.scope.rawValue.capitalized + " · Next · " + next.title)
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                action(progress.recorded == 0 ? "Start guided checks" : "Continue guided checks") { walkthrough = true }
+            }.padding(14).background(Theme.lilac, in: RoundedRectangle(cornerRadius: Theme.radius))
         } else {
             InstrumentHero(art: .touch, eyebrow: session.scope.rawValue.capitalized + " inspection",
-                           title: "Choose a check", detail: "Start with ownership and physical condition. Review unresolved items before paying.")
+                           title: "Inspection overview", detail: "Review unresolved items before paying.")
         }
         if session.preflight?.identity == .mismatch {
             InstrumentRow(title: "Identity mismatch", symbol: "exclamationmark.triangle", detail: "Resolve the discrepancy in Settings.", color: .orange).panel()
@@ -319,34 +386,29 @@ struct PilotView: View {
                 Text("Ask the owner before resuming. Touch cells and timestamps stay on this device.").panel()
                 action("I have permission", model.grantConsent)
             } else {
-                let answered = Set(session.observations.map { $0.attempt.testID }).count
-                Button { showGuides = true } label: {
-                    InstrumentRow(title: "Guided checks", symbol: "checklist",
-                                  detail: "\(answered) of \(Guide.selected(for: session).count) recorded · Identity, condition and more", chevron: true)
-                }.buttonStyle(.plain).accessibilityLabel("Guided checks").panel(12)
-                Button { showDisplay = true } label: {
-                    InstrumentRow(title: "Display colors", symbol: "circle.hexagongrid",
-                                  detail: "\(session.viewedPatterns) of 6 colors observed", chevron: true)
-                }.buttonStyle(.plain).accessibilityLabel("Display colors").panel(12)
-                if results {
-                    touchHistory(session)
-                } else {
-                    InstrumentRow(title: "Touch coverage · 90 sec", symbol: "hand.draw",
-                                  detail: "Trace every outlined cell. System edges are excluded. Pause to exit.").panel(12)
-                }
-                action(session.records.isEmpty ? "Start touch check" : "Retry touch check", icon: "hand.draw") {
-                    model.prepare(skip: false)
+                if results && canGuide && progress.next != nil {
+                    action(progress.recorded == 0 ? "Start guided checks" : "Continue guided checks") { walkthrough = true }
                 }
                 HStack {
-                    Button("Stop for safety") { model.stopBeforeCapture() }.foregroundStyle(.red).frame(minHeight: 44)
+                    Text("Device checks").font(.headline)
                     Spacer()
-                    Button("Skip touch check") { model.prepare(skip: true) }.foregroundStyle(Theme.accent).frame(minHeight: 44)
+                    Button("Stop for safety") { model.stopBeforeCapture() }.foregroundStyle(.red).frame(minHeight: 44)
                 }.font(.subheadline.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 8)
-                Button { motion = true } label: {
-                    InstrumentRow(title: "Motion sensors", symbol: "waveform.path.ecg",
-                                  detail: session.scope == .full ? "Accelerometer and gyroscope" : "Accelerometer · 5 seconds", chevron: true)
-                }.buttonStyle(.plain).accessibilityLabel("Motion sensors").panel(12)
-                DeviceReadings(model: model)
+                let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 10)]
+                LazyVGrid(columns: columns, spacing: 10) {
+                    checkTile("Guided checks", "checklist", progress.summary, Theme.surface) { showGuides = true }
+                    let reviewed = Set(session.observations.map { $0.attempt.testID }).intersection(["CA-01", "CA-04"]).count
+                    checkTile("Camera", "camera", reviewed == 0 ? "Rear & front" : "\(reviewed) of 2 recorded", Theme.peach) { camera = true }
+                    checkTile("Motion sensors", "gyroscope", session.scope == .full ? "Tilt & rotation" : "Accelerometer", Theme.mint) { motion = true }
+                    checkTile("Biometric check", "faceid", "Face ID or Touch ID", Theme.surface) { biometrics = true }
+                    checkTile("Display colors", "circle.hexagongrid", model.dualDisplay ? "Outer \(session.viewedPatterns(on: .outer))/6 · Inner \(session.viewedPatterns(on: .inner))/6" : "\(session.viewedPatterns) of 6 viewed", Theme.surface) { chooseScreen(.colors) }
+                    checkTile("Battery & device", "battery.75percent", "Power & heat", Theme.yellow) { power = true }
+                    let touch = model.dualDisplay ? "Touch check" : session.records.isEmpty ? "Start touch check" : "Retry touch check"
+                    checkTile(touch, "hand.draw", "Trace grid · 90 sec", Theme.lilac) { chooseScreen(.touch) }
+                    checkTile("Mic & speaker", "waveform", "Record & listen", Theme.peach) { voice = true }
+                }
+                Button("Skip touch check") { chooseScreen(.skip) }.foregroundStyle(Theme.accent).frame(minHeight: 44)
+                if results { touchHistory(session) }
             }
         }
         if !session.displayHistory.isEmpty {

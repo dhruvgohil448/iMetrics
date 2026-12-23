@@ -25,6 +25,9 @@ struct DisplayGuide: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let screen = model.screen {
+                        Text(screen.rawValue + " display · User selected").font(.headline)
+                    }
                     Text("DS-01 · Buyer observation").font(.headline)
                     Text("Choose a color. Inspect for lines, spots and uneven tint at a comfortable brightness. Tap anywhere or use VoiceOver escape to return. The pattern closes after 30 seconds.")
                     Text("This development check cannot detect defects automatically. Brightness stays unchanged.")
@@ -33,7 +36,7 @@ struct DisplayGuide: View {
                         review(pattern)
                     } else {
                         ForEach(Pattern.allCases) { pattern in
-                            let last = model.session?.displayHistory.last { $0.pattern == pattern }
+                            let last = model.session?.displayHistory.last { $0.pattern == pattern && $0.screen == model.screen }
                             Button {
                                 Task {
                                     if await model.beginPattern(pattern) { showing = pattern }
@@ -81,6 +84,13 @@ struct DisplayGuide: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { returnToReview(pattern) }
                 .accessibilityAction(.escape) { returnToReview(pattern) }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.onChange(of: proxy.size) { _, _ in
+                            if showing == pattern { save(pattern, .interrupted) }
+                        }
+                    }
+                }
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .interactiveDismissDisabled()

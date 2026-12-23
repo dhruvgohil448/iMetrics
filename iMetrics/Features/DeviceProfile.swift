@@ -14,6 +14,7 @@ struct ProfileRows: View {
             .accessibilityIdentifier("profile-biometry")
         LabeledContent("Controls", value: profile.controlSummary)
         LabeledContent("Rear cameras", value: profile.cameraSummary)
+        if profile.dualDisplay { LabeledContent("Screens", value: "Inner and outer") }
         LabeledContent("Display", value: "Up to \(profile.refreshHz) Hz")
         if let url = profile.specification {
             Link(destination: url) {

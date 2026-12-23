@@ -4,7 +4,7 @@ import XCTest
 
 final class DeviceProfileTests: XCTestCase {
     func testProfilesAreExactAndComplete() throws {
-        XCTAssertEqual(Set(Registry.profiles.map(\.id)).count, 15)
+        XCTAssertEqual(Set(Registry.profiles.map(\.id)).count, 16)
         XCTAssertEqual(Set(DeviceDetails.models).count, Registry.profiles.count)
         for profile in Registry.profiles {
             XCTAssertEqual(Registry.named(profile.name)?.id, profile.id)
@@ -46,6 +46,8 @@ final class DeviceProfileTests: XCTestCase {
                                      deviceDetails: DeviceDetails(settingsModel: "iPhone 16 Pro"))
             return Set(Guide.selected(for: session).map(\.id))
         }
+        XCTAssertFalse(ids("iPhone19,4", os: "27").contains("CT-02"))
+        XCTAssertTrue(ids("iPhone19,4", os: "27").contains("CT-03"))
         XCTAssertTrue(ids("iPhone17,1").contains("CT-03"))
         XCTAssertTrue(ids("iPhone17,5").contains("CT-02"))
         XCTAssertFalse(ids("iPhone17,5").contains("CT-03"))

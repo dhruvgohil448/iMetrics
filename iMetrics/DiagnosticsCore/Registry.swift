@@ -1,6 +1,6 @@
 import Foundation
 
-enum Control: String { case silentSwitch, action, cameraControl, home }
+enum Control: String { case silentSwitch, action, cameraControl, home, sideTouchID }
 enum RearLens: String { case main, ultraWide, telephoto }
 enum Port: String { case lightning = "Lightning", usbC = "USB-C" }
 
@@ -14,11 +14,13 @@ struct ModelProfile: Identifiable {
     let lenses: Set<RearLens>
     let refreshHz: Int
     var port: Port { controls.contains(.home) ? .lightning : .usbC }
-    var biometry: String { controls.contains(.home) ? "Touch ID" : "Face ID" }
+    var dualDisplay: Bool { id == "iPhone19,4" }
+    var biometry: String { controls.contains(.home) || controls.contains(.sideTouchID) ? "Touch ID" : "Face ID" }
     var telephoto: Bool { lenses.contains(.telephoto) }
     var specification: URL? { URL(string: "https://support.apple.com/en-us/\(supportArticle)") }
 
     var controlSummary: String {
+        if controls.contains(.sideTouchID) { return "Touch ID side button, Camera Control" }
         let key = controls.contains(.action) ? "Action button" : "Ring/Silent switch"
         if controls.contains(.home) { return key + ", Home button" }
         return controls.contains(.cameraControl) ? key + ", Camera Control" : key
@@ -50,7 +52,7 @@ struct ModelProfile: Identifiable {
 // Identifier reference: https://github.com/devicekit/DeviceKit/blob/master/Source/Device.generated.swift
 // Each profile links to its matching Apple specification. No region or SIM inference.
 enum Registry {
-    static let version = 2
+    static let version = 3
     static let profiles: [ModelProfile] = {
         let single: Set<RearLens> = [.main]
         let dual: Set<RearLens> = [.main, .ultraWide]
@@ -74,6 +76,7 @@ enum Registry {
             .init("iPhone18,1", "iPhone 17 Pro", 125090, 26, large, camera, triple, 120),
             .init("iPhone18,2", "iPhone 17 Pro Max", 125091, 26, [256, 512, 1024, 2048], camera, triple, 120),
             .init("iPhone18,4", "iPhone Air", 125092, 26, large, camera, single, 120),
+            .init("iPhone19,4", "iPhone Duo", 148588, 27, [256, 512, 1024, 2048], [.sideTouchID, .cameraControl], dual, 120),
             .init("iPhone18,5", "iPhone 17e", 126470, 26, [256, 512], [.action], single, 60)
         ]
     }()

@@ -9,6 +9,45 @@ final class GuidedTests: XCTestCase {
                    os: "17", build: "2", simulator: true, consent: Consent(version: 1, granted: Date()))
     }
 
+    func testCameraReviewCannotGrantHardwarePass() throws {
+        var simulator = makeSession()
+        XCTAssertFalse(simulator.record("CA-01", answer: "Skip for now", at: Date()))
+        var session = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+                                 model: "iPhone17,1", os: "18", build: "1", simulator: false,
+                                 consent: Consent(version: 1, granted: Date()))
+        for step in [CameraStep.far, .front] {
+            let guide = step.guide
+            XCTAssertFalse(Guide.selected(for: session).contains { $0.id == guide.id })
+            XCTAssertTrue(session.record(guide.id, answer: guide.answers[0].label, at: Date()))
+            XCTAssertEqual(session.observations.last?.attempt.source, .buyer)
+            XCTAssertNotEqual(session.snapshot(at: Date()).outcomes[guide.id], .pass)
+            XCTAssertTrue(session.record(guide.id, answer: guide.answers[1].label, at: Date()))
+            XCTAssertEqual(session.observations.last?.attempt.finding, .investigate)
+        }
+        XCTAssertEqual(GuideProgress(session).recorded, 0)
+        XCTAssertNoThrow(try InspectionLibrary(active: session).validate())
+    }
+
+    func testGuidedProgressSurvivesSkipsRetriesAndOutOfOrderAnswers() throws {
+        var session = makeSession()
+        XCTAssertEqual(GuideProgress(session).next?.id, "ID-01")
+        XCTAssertTrue(session.record("ID-02", answer: "Skip for now", at: Date()))
+        XCTAssertEqual(GuideProgress(session).next?.id, "ID-01")
+        XCTAssertEqual(GuideProgress(session).skipped, 1)
+        XCTAssertTrue(session.record("ID-02", answer: "All details match", at: Date()))
+        XCTAssertEqual(GuideProgress(session).skipped, 0)
+        XCTAssertEqual(GuideProgress(session).recorded, 1)
+        for guide in Guide.selected(for: session) where guide.id != "ID-02" {
+            XCTAssertTrue(session.record(guide.id, answer: "Skip for now", at: Date()))
+        }
+        let restored = try JSONDecoder().decode(Inspection.self, from: JSONEncoder().encode(session))
+        let progress = GuideProgress(restored)
+        XCTAssertNil(progress.next)
+        XCTAssertEqual(progress.remaining, 0)
+        XCTAssertEqual(progress.skipped, progress.total - 1)
+        XCTAssertLessThan(restored.snapshot(at: Date()).tested, progress.recorded)
+    }
+
     func testEveryGuideIsScopedAndCannotWriteAutomaticResults() throws {
         let full = Inspection(id: UUID(), created: Date(), scope: .full, secondPhone: false,
                               model: "iPhone17,1", os: "18", build: "1", simulator: false,
@@ -91,6 +130,23 @@ final class GuidedTests: XCTestCase {
         try await store.save(InspectionLibrary())
     }
 
+    func testDevelopmentCopyRequiresConsentAndOpensInViewer() throws {
+        var inspection = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+                                    model: "iPhone17,1", os: "18", build: "1", simulator: false)
+        XCTAssertNil(DevelopmentFile(PilotPDF(session: inspection, at: Date())))
+        inspection.consent = Consent(version: 1, granted: Date())
+        inspection.name = "Private name"
+        let preview = PilotPDF(session: inspection, at: Date())
+        XCTAssertNotNil(DevelopmentFile(preview))
+        let report = try ViewerReport(name: "Development", data: preview.data)
+        XCTAssertFalse(report.document.string?.contains("Private name") ?? true)
+        for index in 0..<report.document.pageCount {
+            let text = try XCTUnwrap(report.document.page(at: index)?.string)
+            XCTAssertTrue(text.contains("DEVELOPMENT ONLY"))
+            XCTAssertTrue(text.contains("Unsigned development preview"))
+        }
+    }
+
     func testNumbersStorageAndPDF() async throws {
         var session = makeSession(.full)
         session.name = "Personal inspection"
@@ -115,6 +171,8 @@ final class GuidedTests: XCTestCase {
         XCTAssertTrue(text.contains("0 cycles"))
         XCTAssertFalse(text.contains("987654"))
         XCTAssertFalse(text.contains("Personal inspection"))
+        XCTAssertFalse(text.contains("Buyer-entered device details"))
+        XCTAssertNil(DevelopmentFile(preview))
         try await store.save(InspectionLibrary())
     }
 }

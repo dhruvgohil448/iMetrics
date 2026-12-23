@@ -47,7 +47,7 @@ struct ScopeView: View {
                                let hint = Registry.profile(for: session.model)?.expectation(for: test.id) {
                                 Text("Expected · " + hint).font(.subheadline.bold())
                             }
-                            if let guide = Guide.selected(for: session).first(where: { $0.id == test.id }) {
+                            if let guide = Guide.recordable(for: session).first(where: { $0.id == test.id }) {
                                 Text(guide.instruction)
                             }
                             if report.omitted.contains(test.id) {
@@ -98,7 +98,7 @@ struct ScopeView: View {
     private func status(_ test: TestDefinition) -> String {
         if filter == .omitted { return "Outside plan" }
         if report.attempts.contains(where: { $0.testID == test.id }) { return report.status(test.id) }
-        if Guide.selected(for: session).contains(where: { $0.id == test.id }) || ["DS-01", "DS-06"].contains(test.id) {
+        if Guide.recordable(for: session).contains(where: { $0.id == test.id }) || ["DS-01", "DS-06"].contains(test.id) {
             return "Unverified · No observation"
         }
         return report.planReason(test.id)
