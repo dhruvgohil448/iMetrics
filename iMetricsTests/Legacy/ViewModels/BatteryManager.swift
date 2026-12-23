@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 class BatteryManager: ObservableObject {
-    @Published var level: Int = 0
+    @Published var level: Int?
     @Published var state: String = "Unknown"
     @Published var chargingType: String = "Not Charging"
     @Published var isLowPowerModeEnabled: Bool = false
@@ -56,7 +56,8 @@ class BatteryManager: ObservableObject {
     }
 
     @objc private func updateBatteryStatus() {
-        self.level = Int(UIDevice.current.batteryLevel * 100)
+        let charge = UIDevice.current.batteryLevel
+        level = (0...1).contains(charge) ? Int(charge * 100) : nil
         self.isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
 
         switch ProcessInfo.processInfo.thermalState {
@@ -84,7 +85,7 @@ class BatteryManager: ObservableObject {
         case .full:
             self.state = "Full"
             self.chargingType = "Connected"
-        @unknown default:
+        default:
             self.state = "Unknown"
             self.chargingType = "Not Charging"
         }
