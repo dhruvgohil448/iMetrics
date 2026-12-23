@@ -25,6 +25,12 @@ struct PilotView: View {
     @State private var archiving = false
     @State private var settings = false
     @State private var eraseAll = false
+    @State private var windowSize: CGSize = .zero
+    @State private var asymmetricInsets = false
+
+    private var compactLandscape: Bool {
+        windowSize.height > 0 && windowSize.height < 520 && windowSize.width > windowSize.height
+    }
 
     var body: some View {
         Group {
@@ -34,8 +40,26 @@ struct PilotView: View {
                 screen(model.tab == .home ? .home : model.page)
             }
         }
-        .floatingPilotDock {
+        .floatingPilotDock(fullWidth: asymmetricInsets || !compactLandscape, compactLandscape: compactLandscape) {
             PilotDock(model: model)
+        }
+        .environment(\.pilotCompactLandscape, compactLandscape)
+        .environment(\.pilotAsymmetricInsets, asymmetricInsets)
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { windowSize = geo.size }
+                    .onChange(of: geo.size) { _, next in windowSize = next }
+            }
+            .ignoresSafeArea()
+        }
+        .background {
+            GeometryReader { safe in
+                let asymmetric = abs(safe.safeAreaInsets.leading - safe.safeAreaInsets.trailing) > 1
+                Color.clear
+                    .onAppear { asymmetricInsets = asymmetric }
+                    .onChange(of: asymmetric) { _, next in asymmetricInsets = next }
+            }
         }
         .fontDesign(.rounded)
         .background(Theme.background.ignoresSafeArea())
@@ -176,15 +200,15 @@ struct PilotView: View {
             .accessibilityAction(.escape) { model.finish(.interrupted) }
     }
 
-    func action(_ label: String, icon: String = "arrow.right", _ perform: @escaping () -> Void) -> some View {
+    func action(_ label: String, icon: String = "arrow.right", compact: Bool = false, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             HStack {
-                Text(label).font(.headline)
+                Text(label).font(compact ? .subheadline.bold() : .headline)
                 Spacer()
-                Image(systemName: icon).font(.headline).accessibilityHidden(true)
+                Image(systemName: icon).font(compact ? .subheadline.bold() : .headline).accessibilityHidden(true)
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .padding(.horizontal, compact ? 16 : 20)
+            .frame(maxWidth: .infinity, minHeight: compact ? 48 : 56)
             .foregroundStyle(Theme.inverse)
             .background(Theme.solid, in: Capsule())
         }
@@ -213,27 +237,30 @@ struct PilotView: View {
             if let session = model.session {
                 let savedReport = session.snapshot(at: Date())
                 let blocked = savedReport.verdict == .doNotProceed
+                let compact = layout.compactLandscape
                 layout.pair {
                     VStack(alignment: .leading, spacing: layout.spacing) {
                         InstrumentHero(art: session.stopped || blocked ? .stop : .phone,
                                        eyebrow: session.stopped ? "Safety stop" : blocked ? "Do not proceed" : "In progress",
                                        title: session.title,
                                        detail: session.stopped ? "Stop charging and testing. Seek qualified service." :
-                                        session.modelLabel + " · " + session.created.formatted(date: .abbreviated, time: .omitted))
+                                        session.modelLabel + " · " + session.created.formatted(date: .abbreviated, time: .omitted),
+                                       compact: compact)
                         if session.stopped {
-                            action("View results") { open(true) }
+                            action("View results", compact: compact) { open(true) }
                         } else {
                             let progress = GuideProgress(session)
                             if !blocked, model.sameEnvironment, !model.needsConsent, let next = progress.next {
                                 InstrumentRow(title: "Next · " + next.title, symbol: "bookmark",
-                                              detail: progress.summary).panel(12)
+                                              detail: progress.summary).panel(compact ? 10 : 12)
                             }
-                            action("Resume inspection") { open(false) }
+                            action("Resume inspection", compact: compact) { open(false) }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: layout.spacing) {
-                        CoveragePanel(report: savedReport)
-                        VStack(spacing: 8) {
+                        CoveragePanel(report: savedReport, compact: compact)
+                        VStack(spacing: compact ? 4 : 8) {
                             if !session.stopped {
                                 row("View results", "chart.bar.xaxis") { open(true) }
                                 Divider()
@@ -243,8 +270,9 @@ struct PilotView: View {
                             row("Archive inspection", "archivebox") { archiving = true }
                             Divider()
                             row("Delete inspection", "trash", color: .red) { deleting = true }
-                        }.panel()
+                        }.panel(compact ? 12 : 16)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             if let latest = model.library.history.first {
@@ -259,79 +287,126 @@ struct PilotView: View {
     }
 
     private func setup(_ layout: PilotLayout) -> some View {
-        Group {
-            InstrumentHero(art: .consent, eyebrow: "01  /  Setup", title: "Owner permission",
-                           detail: "Ask the owner before testing. Let them enter their own credentials.")
-            VStack(alignment: .leading, spacing: 14) {
+        let compact = layout.compactLandscape
+        let detailsPanel = VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+            let pickers = (layout.wide && !compact) ? AnyLayout(HStackLayout(alignment: .top, spacing: layout.gap))
+                                                     : AnyLayout(VStackLayout(alignment: .leading, spacing: compact ? 8 : 14))
+            pickers {
+                VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                    Text("Purpose").font(compact ? .subheadline.bold() : .headline)
+                    Picker("Purpose", selection: $model.preflight.buying) {
+                        Text("Buying").tag(true)
+                        Text("My phone").tag(false)
+                    }.pickerStyle(.segmented)
+                }
+                VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+                    Text("Inspection plan").font(compact ? .subheadline.bold() : .headline)
+                    Picker("Scope", selection: $model.scope) {
+                        Text("Quick").tag(Scope.quick)
+                        Text("Full").tag(Scope.full)
+                    }.pickerStyle(.segmented)
+                }
+            }
+            Divider()
+            row("Device & purchase details", "iphone") { showDetails = true }
+            if !model.details.summary.isEmpty { Text(model.details.summary).font(.footnote) }
+        }.panel(compact ? 14 : layout.wide ? 20 : 16)
+
+        return Group {
+            if compact && layout.wide {
                 layout.pair {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Purpose").font(.headline)
-                        Picker("Purpose", selection: $model.preflight.buying) {
-                            Text("Buying").tag(true)
-                            Text("My phone").tag(false)
-                        }.pickerStyle(.segmented)
+                        InstrumentHero(art: .consent, eyebrow: "01  /  Setup", title: "Owner permission",
+                                       detail: "Ask the owner before testing. Let them enter their own credentials.",
+                                       compact: true)
+                        action("I have permission", compact: true, model.grantConsent)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Inspection plan").font(.headline)
-                        Picker("Scope", selection: $model.scope) {
-                            Text("Quick").tag(Scope.quick)
-                            Text("Full").tag(Scope.full)
-                        }.pickerStyle(.segmented)
+                        detailsPanel
+                        InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
+                                      detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Divider()
-                row("Device & purchase details", "iphone") { showDetails = true }
-                if !model.details.summary.isEmpty { Text(model.details.summary).font(.footnote) }
-            }.panel(layout.wide ? 20 : 16)
-            layout.pair {
-                InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
-                              detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
-                action("I have permission", model.grantConsent)
-                    .frame(maxWidth: layout.wide ? 300 : .infinity)
+            } else {
+                InstrumentHero(art: .consent, eyebrow: "01  /  Setup", title: "Owner permission",
+                               detail: "Ask the owner before testing. Let them enter their own credentials.",
+                               compact: compact)
+                detailsPanel
+                layout.pair {
+                    InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
+                                  detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
+                    action("I have permission", compact: compact, model.grantConsent)
+                        .frame(maxWidth: layout.wide ? 300 : .infinity)
+                }
             }
         }
     }
 
     private func preflight(_ layout: PilotLayout) -> some View {
-        Group {
-            InstrumentHero(art: .shield, eyebrow: "02  /  Safety", title: "Check for danger",
-                           detail: "If anything seems unsafe, stop here. Do not charge the phone.")
-            layout.pair {
-                VStack(spacing: 8) {
-                    InstrumentRow(title: "Swelling or lifted glass", symbol: "rectangle.compress.vertical")
-                    Divider()
-                    InstrumentRow(title: "Excessive heat or unusual smell", symbol: "thermometer.high")
-                    Divider()
-                    InstrumentRow(title: "Signs of liquid damage", symbol: "drop")
-                }.panel()
-                DisclosureGroup {
-                    Text("Compare the claimed model, capacity and iOS version with Settings → General → About. Keep serial numbers private.")
-                        .font(.subheadline).padding(.top, 12)
-                    Picker("Identity", selection: $model.preflight.identity) {
-                        ForEach(Preflight.Identity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    if model.preflight.buying {
-                        Picker("Ownership", selection: $model.preflight.ownership) {
-                            ForEach(Preflight.Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                    }
-                } label: {
-                    InstrumentRow(title: "Identity and ownership", symbol: "person.text.rectangle")
-                }.panel(12)
+        let compact = layout.compactLandscape
+        let choices = typeSize > .xLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: layout.gap))
+        let actionButtons = choices {
+            Button("Stop for safety") { model.create(unsafe: true) }
+                .font(.subheadline.bold())
+                .frame(maxWidth: .infinity, minHeight: compact ? 48 : 56)
+                .background(Theme.coral, in: Capsule())
+            Button("No danger observed") { model.create(unsafe: false) }
+                .font(.subheadline.bold()).foregroundStyle(Theme.inverse)
+                .frame(maxWidth: .infinity, minHeight: compact ? 48 : 56)
+                .background(Theme.solid, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .multilineTextAlignment(.center)
+
+        let dangerList = VStack(spacing: compact ? 4 : 8) {
+            InstrumentRow(title: "Swelling or lifted glass", symbol: "rectangle.compress.vertical")
+            Divider()
+            InstrumentRow(title: "Excessive heat or unusual smell", symbol: "thermometer.high")
+            Divider()
+            InstrumentRow(title: "Signs of liquid damage", symbol: "drop")
+        }.panel(compact ? 12 : 16)
+
+        let identityGroup = DisclosureGroup {
+            Text("Compare the claimed model, capacity and iOS version with Settings → General → About. Keep serial numbers private.")
+                .font(.subheadline).padding(.top, 12)
+            Picker("Identity", selection: $model.preflight.identity) {
+                ForEach(Preflight.Identity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            let choices = typeSize > .xLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: layout.gap))
-            choices {
-                Button("Stop for safety") { model.create(unsafe: true) }
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Theme.coral, in: Capsule())
-                Button("No danger observed") { model.create(unsafe: false) }
-                    .font(.subheadline.bold()).foregroundStyle(Theme.inverse)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Theme.solid, in: Capsule())
+            if model.preflight.buying {
+                Picker("Ownership", selection: $model.preflight.ownership) {
+                    ForEach(Preflight.Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
             }
-            .buttonStyle(.plain)
-            .multilineTextAlignment(.center)
+        } label: {
+            InstrumentRow(title: "Identity and ownership", symbol: "person.text.rectangle")
+        }.panel(12)
+
+        return Group {
+            if compact && layout.wide {
+                layout.pair {
+                    VStack(alignment: .leading, spacing: 10) {
+                        InstrumentHero(art: .shield, eyebrow: "02  /  Safety", title: "Check for danger",
+                                       detail: "If anything seems unsafe, stop here. Do not charge the phone.",
+                                       compact: true)
+                        actionButtons
+                        identityGroup
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    dangerList
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                InstrumentHero(art: .shield, eyebrow: "02  /  Safety", title: "Check for danger",
+                               detail: "If anything seems unsafe, stop here. Do not charge the phone.",
+                               compact: compact)
+                layout.pair {
+                    dangerList
+                    identityGroup
+                }
+                actionButtons
+            }
         }
     }
 
@@ -381,24 +456,28 @@ struct PilotView: View {
         let canGuide = model.sameEnvironment && !model.needsConsent && snapshot.verdict != .doNotProceed && !stopped
         if stopped {
             InstrumentHero(art: .stop, eyebrow: "Safety stop", title: "Stop testing",
-                           detail: "Disconnect the charger. Have a qualified technician inspect the phone before proceeding.")
+                           detail: "Disconnect the charger. Have a qualified technician inspect the phone before proceeding.",
+                           compact: layout.compactLandscape)
         } else if snapshot.verdict == .doNotProceed {
             InstrumentHero(art: .stop, eyebrow: "Purchase blocker", title: "Do not proceed",
-                           detail: "Do not pay. Review the confirmed restriction or external result below.")
+                           detail: "Do not pay. Review the confirmed restriction or external result below.",
+                           compact: layout.compactLandscape)
         } else if results {
             InstrumentHero(art: .pause, eyebrow: "Partial results", title: "Pause before payment",
-                           detail: "Confirm ownership and activation before paying.")
+                           detail: "Confirm ownership and activation before paying.",
+                           compact: layout.compactLandscape)
         } else if canGuide, let next = progress.next {
             layout.pair {
                 Text(session.scope.rawValue.capitalized + " · Next · " + next.title)
                     .font(.headline).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: layout.wide ? 56 : nil, alignment: .leading)
-                action(progress.recorded == 0 ? "Start guided checks" : "Continue guided checks") { walkthrough = true }
-                    .frame(maxWidth: layout.wide ? 300 : .infinity)
-            }.padding(14).background(Theme.lilac, in: RoundedRectangle(cornerRadius: Theme.radius))
+                    .frame(maxWidth: .infinity, minHeight: layout.wide ? (layout.compactLandscape ? 48 : 56) : nil, alignment: .leading)
+                action(progress.recorded == 0 ? "Start guided checks" : "Continue guided checks", compact: layout.compactLandscape) { walkthrough = true }
+                    .frame(maxWidth: layout.wide ? (layout.compactLandscape ? 250 : 300) : .infinity)
+            }.padding(layout.compactLandscape ? 12 : 14).background(Theme.lilac, in: RoundedRectangle(cornerRadius: Theme.radius))
         } else {
             InstrumentHero(art: .touch, eyebrow: session.scope.rawValue.capitalized + " inspection",
-                           title: "Inspection overview", detail: "Review unresolved items before paying.")
+                           title: "Inspection overview", detail: "Review unresolved items before paying.",
+                           compact: layout.compactLandscape)
         }
         if session.preflight?.identity == .mismatch {
             InstrumentRow(title: "Identity mismatch", symbol: "exclamationmark.triangle", detail: "Resolve the discrepancy in Settings.", color: .orange).panel()
@@ -480,11 +559,11 @@ struct PilotView: View {
         }
         if layout.wide && (!results || stopped) && !session.records.isEmpty {
             layout.pair {
-                CoveragePanel(report: snapshot)
+                CoveragePanel(report: snapshot, compact: layout.compactLandscape)
                 touchHistory(session)
             }
         } else {
-            CoveragePanel(report: snapshot)
+            CoveragePanel(report: snapshot, compact: layout.compactLandscape)
             if !results || stopped { touchHistory(session) }
         }
         if stopped {

@@ -40,11 +40,18 @@ struct WelcomeView: View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let asymmetric = proxy.hasAsymmetricHorizontalInsets
-            let expanded = proxy.expandsHorizontally(wide: proxy.size.width >= 600 && !type.isAccessibilitySize)
+            let compactLandscape = proxy.size.height > 0 && proxy.size.height < 520 && proxy.size.width > proxy.size.height
+            let tentativeWidth = asymmetric || (!compactLandscape && proxy.size.height > 420)
+                ? proxy.size.width + insets.leading + insets.trailing
+                : proxy.size.width
+            let baseWide = (tentativeWidth >= 600 || (compactLandscape && tentativeWidth >= 540)) && !type.isAccessibilitySize
+            let expanded = proxy.expandsHorizontally(wide: baseWide, compactLandscape: compactLandscape)
             let fullWidth = expanded ? proxy.size.width + insets.leading + insets.trailing : proxy.size.width
             let layout = PilotLayout(width: fullWidth, height: proxy.size.height, type: type,
-                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth))
-            let duoOuter = expanded && asymmetric && !layout.wide
+                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth),
+                                     compactLandscape: compactLandscape)
+            let duoOuter = expanded && asymmetric && !compactLandscape && !layout.wide
+            let cameraTopLeft = compactLandscape && asymmetric && insets.leading > insets.trailing
 
             VStack(spacing: 0) {
                 HStack {
@@ -52,10 +59,9 @@ struct WelcomeView: View {
                     Spacer()
                     Button("Skip tour", action: finish).frame(minHeight: 44)
                 }
-                .padding(.horizontal, 22)
-                .padding(.leading, expanded ? insets.leading : 0)
-                .padding(.trailing, expanded ? insets.trailing : 0)
-                .frame(minHeight: duoOuter ? 148 : nil, alignment: duoOuter ? .top : .center)
+                .padding(.leading, cameraTopLeft ? max(insets.leading, 18) : (expanded ? 22 + insets.leading : 22))
+                .padding(.trailing, compactLandscape && asymmetric ? 18 : (expanded ? 22 + insets.trailing : 22))
+                .frame(minHeight: duoOuter ? 160 : cameraTopLeft ? 68 : nil, alignment: duoOuter ? .top : .center)
                 .padding(.top, duoOuter ? 12 : 0)
                 ScrollView {
                     ViewThatFits(in: .horizontal) {

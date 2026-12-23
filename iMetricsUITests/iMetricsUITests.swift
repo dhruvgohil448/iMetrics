@@ -142,6 +142,47 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Inner (user selected) · Interrupted")).firstMatch.waitForExistence(timeout: 6))
     }
 
+    func testDuoLandscapeActiveHome() throws {
+        try XCTSkipUnless(duo)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 6))
+        sleep(1)
+        capture("DuoLandscapeDashboard", app)
+        tap("New inspection", app)
+        let permission = app.buttons["I have permission"]
+        XCTAssertTrue(permission.waitForExistence(timeout: 6))
+        sleep(1)
+        XCTAssertLessThan(permission.frame.maxY, app.buttons["Home"].frame.minY, "Setup CTA should sit above dock")
+        capture("DuoLandscapeSetup", app)
+        permission.tap()
+        XCTAssertTrue(app.buttons["No danger observed"].waitForExistence(timeout: 6))
+        sleep(1)
+        capture("DuoLandscapeSafety", app)
+        tap("No danger observed", app)
+        XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 6))
+        sleep(1)
+        capture("DuoLandscapeGrid", app)
+        tap("Home", app)
+        XCTAssertTrue(app.buttons["Resume inspection"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Inspection coverage"].waitForExistence(timeout: 6))
+        sleep(1)
+        capture("DuoLandscapeLeftActiveHome", app)
+        let resume = app.buttons["Resume inspection"].frame
+        let coverage = app.staticTexts["Inspection coverage"].frame
+        let dock = app.buttons["Inspect"].frame
+        XCTAssertGreaterThan(coverage.minX, resume.maxX - 4, "Expected two columns in Duo landscape")
+        XCTAssertLessThan(abs(dock.midX - app.frame.midX), 12, "Dock should be centered across full Duo width")
+        XCTAssertLessThan(resume.minX, 30, "Left column should utilize the full width below the camera header")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.buttons["Resume inspection"].waitForExistence(timeout: 6))
+        sleep(1)
+        capture("DuoPortraitActiveHome", app)
+    }
+
     func testInterruptedColor() {
         let app = startPilot()
         tap("No danger observed", app)

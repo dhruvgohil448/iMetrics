@@ -55,6 +55,7 @@ struct InstrumentHero: View {
     let eyebrow: String
     let title: String
     let detail: String
+    var compact = false
     @Environment(\.dynamicTypeSize) private var size
 
     private var drawing: Sketch.Subject {
@@ -76,39 +77,45 @@ struct InstrumentHero: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: compact ? 8 : 0) {
+            VStack(alignment: .leading, spacing: compact ? 6 : 10) {
                 Label(eyebrow, systemImage: art == .stop ? "exclamationmark.triangle" : "circle.dotted")
-                    .font(.subheadline.weight(.medium))
-                Text(title).font(.system(.title, design: .rounded, weight: .semibold)).tracking(-0.9)
-                Text(detail).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    .font((compact ? Font.caption : Font.subheadline).weight(.medium))
+                Text(title)
+                    .font(.system(compact ? .title2 : .title, design: .rounded, weight: .semibold))
+                    .tracking(compact ? -0.6 : -0.9)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(compact ? .footnote : .subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if !size.isAccessibilitySize {
                 Sketch(subject: drawing)
-                    .frame(width: 88, height: 88)
+                    .frame(width: compact ? 60 : 88, height: compact ? 60 : 88)
             }
         }
         .foregroundStyle(Theme.solid)
-        .padding(22)
-        .background(background, in: RoundedRectangle(cornerRadius: 32))
+        .padding(compact ? 16 : 22)
+        .background(background, in: RoundedRectangle(cornerRadius: compact ? 26 : 32))
     }
 }
 
 struct CoveragePanel: View {
     let report: ReportSnapshot
+    var compact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             HStack {
-                Text("Inspection coverage").font(.headline)
+                Text("Inspection coverage").font(compact ? .subheadline.bold() : .headline)
                 Spacer()
                 Text(report.scope.rawValue.capitalized).font(.caption.bold())
-                    .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.lilac, in: Capsule())
+                    .padding(.horizontal, compact ? 10 : 12).padding(.vertical, compact ? 4 : 6).background(Theme.lilac, in: Capsule())
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                Text("\(report.tested)").font(.system(.largeTitle, design: .rounded)).monospacedDigit()
-                Text("of \(report.eligible) evaluated").font(.subheadline).padding(.bottom, 5)
+            HStack(alignment: .bottom, spacing: compact ? 8 : 10) {
+                Text("\(report.tested)").font(.system(compact ? .title : .largeTitle, design: .rounded)).monospacedDigit()
+                Text("of \(report.eligible) evaluated").font(compact ? .footnote : .subheadline).padding(.bottom, compact ? 3 : 5)
             }
             Canvas { canvas, size in
                 let columns = Int(ceil(Double(report.eligible) / 3))
@@ -124,11 +131,11 @@ struct CoveragePanel: View {
                     }
                 }
             }
-            .frame(height: report.eligible > 60 ? 36 : 51)
+            .frame(height: compact ? (report.eligible > 60 ? 28 : 36) : (report.eligible > 60 ? 36 : 51))
             .accessibilityHidden(true)
             Text("\(report.eligible - report.tested) unverified  ·  \(report.omitted.count) outside scope")
-                .font(.subheadline).foregroundStyle(Theme.muted)
+                .font(compact ? .caption : .subheadline).foregroundStyle(Theme.muted)
         }
-        .panel(20)
+        .panel(compact ? 14 : 20)
     }
 }

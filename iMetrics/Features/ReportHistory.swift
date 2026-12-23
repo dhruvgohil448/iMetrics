@@ -141,19 +141,22 @@ struct ArchivedDetail: View {
     @State private var showPlan = false
     @State private var pdf: PilotPDF?
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.pilotCompactLandscape) private var compactLandscape
 
     var body: some View {
         GeometryReader { proxy in
             let layout = PilotLayout(width: proxy.size.width, height: proxy.size.height, type: type,
-                                     divisionGap: proxy.centerDivisionGap(fullWidth: proxy.size.width))
+                                     divisionGap: proxy.centerDivisionGap(fullWidth: proxy.size.width),
+                                     compactLandscape: compactLandscape)
             List {
                 Section {
                     layout.pair {
                         InstrumentHero(art: item.report.verdict.rawValue <= Verdict.doNotProceed.rawValue ? .stop : .pause,
                                        eyebrow: "Development only",
                                        title: item.report.recommendation,
-                                       detail: item.report.verdict == .stop ? "Stop charging and seek service." : "Ownership and handover remain unverified.")
-                        CoveragePanel(report: item.report)
+                                       detail: item.report.verdict == .stop ? "Stop charging and seek service." : "Ownership and handover remain unverified.",
+                                       compact: layout.compactLandscape)
+                        CoveragePanel(report: item.report, compact: layout.compactLandscape)
                     }
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }

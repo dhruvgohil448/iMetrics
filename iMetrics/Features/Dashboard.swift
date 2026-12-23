@@ -4,6 +4,7 @@ import SwiftUI
 struct PilotDock: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.pilotCompactLandscape) private var compactLandscape
     @Namespace private var selection
     @ObservedObject var model: PilotModel
 
@@ -31,7 +32,7 @@ struct PilotDock: View {
             item(.inspect, "Inspect", "square.grid.2x2")
             item(.reports, "Reports", "doc.text")
         }
-        .padding(5)
+        .padding(compactLandscape ? 4 : 5)
     }
 
     private func item(_ tab: PilotModel.Tab, _ name: String, _ icon: String) -> some View {
@@ -46,12 +47,12 @@ struct PilotDock: View {
             }
         } label: {
             Image(systemName: icon)
-                .font(.title3.weight(.medium))
+                .font((compactLandscape ? Font.body : Font.title3).weight(.medium))
                 .foregroundStyle(selected ? Theme.inverse : Theme.solid)
-                .frame(width: 64, height: 55)
+                .frame(width: compactLandscape ? 58 : 64, height: compactLandscape ? 46 : 55)
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: 24)
+                        RoundedRectangle(cornerRadius: compactLandscape ? 21 : 24)
                             .fill(Theme.solid)
                             .matchedGeometryEffect(id: "pilot-dock-selection", in: selection)
                     }
@@ -68,65 +69,93 @@ struct Dashboard: View {
     @ObservedObject var model: PilotModel
     let settings: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.pilotCompactLandscape) private var compactLandscape
     @State private var safetyInfo = false
 
     var body: some View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let asymmetric = proxy.hasAsymmetricHorizontalInsets
-            let expanded = proxy.expandsHorizontally(wide: proxy.size.width >= 600 && !type.isAccessibilitySize)
-            // The Duo status cluster occupies the header side area. Below it the full canvas is available.
+            let tentativeWidth = asymmetric || (!compactLandscape && proxy.size.height > 420)
+                ? proxy.size.width + insets.leading + insets.trailing
+                : proxy.size.width
+            let baseWide = (tentativeWidth >= 600 || (compactLandscape && tentativeWidth >= 540)) && !type.isAccessibilitySize
+            let expanded = proxy.expandsHorizontally(wide: baseWide, compactLandscape: compactLandscape)
+            // The Duo status cluster or corner camera occupies one side corner; below it the full canvas is available.
             let fullWidth = expanded ? proxy.size.width + insets.leading + insets.trailing : proxy.size.width
             let layout = PilotLayout(width: fullWidth, height: proxy.size.height, type: type,
-                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth))
+                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth),
+                                     compactLandscape: compactLandscape)
             let wide = layout.wide
-            let compact = layout.compactHeight && asymmetric
-            let margin: CGFloat = wide ? 28 : 22
+            let compact = layout.compactHeight && (asymmetric || compactLandscape)
+            let slim = compactLandscape
+            let duoLandscapeTopLeftCamera = slim && asymmetric && insets.leading > insets.trailing
+            let margin: CGFloat = wide ? (slim ? 18 : 28) : 22
             let gap: CGFloat = wide ? layout.gap : 8
             let columns = layout.columns
 
             ScrollView {
-                VStack(alignment: .leading, spacing: wide ? 26 : compact ? 14 : 16) {
-                    VStack(alignment: .leading, spacing: wide ? 20 : compact ? 10 : 12) {
-                        // Top bar and hero stay clear of any vertical status cluster.
-                        VStack(alignment: .leading, spacing: wide ? 20 : compact ? 10 : 12) {
+                VStack(alignment: .leading, spacing: slim ? 12 : wide ? 26 : compact ? 14 : 16) {
+                    VStack(alignment: .leading, spacing: slim ? 8 : wide ? 20 : compact ? 10 : 12) {
+                        if duoLandscapeTopLeftCamera {
+                            // Keep only BrandHeader clear of the top-left camera dot; hero & CTA use full width below.
                             BrandHeader(action: settings)
-                            if wide {
-                                HStack(spacing: layout.gap) {
-                                    heroText
-                                    newInspectionButton(wide: true, compact: false)
-                                        .frame(maxWidth: 300)
-                                }
-                            } else {
-                                heroText
+                                .padding(.leading, max(insets.leading - margin, 0))
+                                .padding(.top, 4)
+                            HStack(spacing: layout.gap) {
+                                heroText(slim: true)
+                                newInspectionButton(wide: true, compact: true)
+                                    .frame(maxWidth: 230)
                             }
+                        } else if slim && asymmetric {
+                            // LandscapeRight places the camera at the bottom-right; full top header is unobstructed.
+                            BrandHeader(action: settings)
+                            HStack(spacing: layout.gap) {
+                                heroText(slim: true)
+                                newInspectionButton(wide: true, compact: true)
+                                    .frame(maxWidth: 230)
+                            }
+                        } else {
+                            // Top bar and hero stay clear of any vertical status cluster.
+                            VStack(alignment: .leading, spacing: slim ? 8 : wide ? 20 : compact ? 10 : 12) {
+                                BrandHeader(action: settings)
+                                if wide {
+                                    HStack(spacing: layout.gap) {
+                                        heroText(slim: slim)
+                                        newInspectionButton(wide: true, compact: slim)
+                                            .frame(maxWidth: slim ? 230 : 300)
+                                    }
+                                } else {
+                                    heroText(slim: false)
+                                }
+                            }
+                            .padding(.leading, expanded ? insets.leading : 0)
+                            .padding(.trailing, expanded ? insets.trailing : 0)
                         }
-                        .padding(.leading, expanded ? insets.leading : 0)
-                        .padding(.trailing, expanded ? insets.trailing : 0)
 
-                        // On the Duo outer screen this CTA sits below the status cluster (y ≈ 87..141 pt),
+                        // On the Duo outer portrait screen this CTA sits below the status cluster (y ≈ 87..141 pt),
                         // so it spans the full width symmetrically with the cards below.
                         if !wide {
                             newInspectionButton(wide: false, compact: compact)
                         }
                     }
                     .padding(.horizontal, margin)
-                    .padding(.top, wide ? 14 : 6)
-                    .padding(.bottom, wide ? 28 : compact ? 14 : 16)
-                    .background(Theme.peach, in: UnevenRoundedRectangle(bottomLeadingRadius: 38, bottomTrailingRadius: 38))
+                    .padding(.top, slim ? 4 : wide ? 14 : 6)
+                    .padding(.bottom, slim ? 10 : wide ? 28 : compact ? 14 : 16)
+                    .background(Theme.peach, in: UnevenRoundedRectangle(bottomLeadingRadius: slim ? 26 : 38, bottomTrailingRadius: slim ? 26 : 38))
 
-                    VStack(spacing: wide ? 20 : compact ? 10 : 14) {
+                    VStack(spacing: slim ? 10 : wide ? 20 : compact ? 10 : 14) {
                         HStack {
-                            Text("Choose your plan").font(wide ? .title3.bold() : .headline)
+                            Text("Choose your plan").font(slim ? .headline : wide ? .title3.bold() : .headline)
                             Spacer()
                             Text("iOS " + UIDevice.current.systemVersion).font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         .padding(.horizontal, margin)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: columns), spacing: gap) {
-                            plan(.quick, .quick, Theme.lilac, compact: compact, wide: wide)
-                            plan(.full, .full, Theme.yellow, compact: compact, wide: wide)
-                            tile("Safety guide", "Before testing", .safe, Theme.mint, compact: compact, wide: wide) { safetyInfo = true }
-                            tile("My reports", model.library.history.isEmpty ? "No saved reports" : "\(model.library.history.count) saved", .archive, Theme.peach, compact: compact, wide: wide) {
+                            plan(.quick, .quick, Theme.lilac, compact: compact, wide: wide, slim: slim)
+                            plan(.full, .full, Theme.yellow, compact: compact, wide: wide, slim: slim)
+                            tile("Safety guide", "Before testing", .safe, Theme.mint, compact: compact, wide: wide, slim: slim) { safetyInfo = true }
+                            tile("My reports", model.library.history.isEmpty ? "No saved reports" : "\(model.library.history.count) saved", .archive, Theme.peach, compact: compact, wide: wide, slim: slim) {
                                 model.tab = .reports
                             }
                         }
@@ -160,13 +189,16 @@ struct Dashboard: View {
         }
     }
 
-    private var heroText: some View {
-        VStack(alignment: .leading, spacing: 6) {
+    private func heroText(slim: Bool) -> some View {
+        VStack(alignment: .leading, spacing: slim ? 2 : 6) {
             Text((Registry.profile(for: PilotModel.device.model)?.name ?? (PilotModel.device.simulator ? "Simulator" : "Unconfirmed model")) + " · Development only")
-                .font(.subheadline).foregroundStyle(Theme.muted)
-            (Text("Inspect this\n") + Text("iPhone").bold() + Text(" today."))
-                .font(.system(.largeTitle, design: .rounded, weight: .regular))
-                .tracking(-1.2)
+                .font(slim ? .caption : .subheadline).foregroundStyle(Theme.muted)
+            let headline = slim
+                ? Text("Inspect this ") + Text("iPhone").bold() + Text(" today.")
+                : Text("Inspect this\n") + Text("iPhone").bold() + Text(" today.")
+            headline
+                .font(.system(slim ? .title2 : .largeTitle, design: .rounded, weight: .regular))
+                .tracking(slim ? -0.6 : -1.2)
                 .accessibilityLabel("Inspect this iPhone")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,48 +211,48 @@ struct Dashboard: View {
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.title3)
             }
-            .padding(.horizontal, 22)
-            .frame(minHeight: wide ? 60 : compact ? 52 : 56)
+            .padding(.horizontal, compact ? 18 : 22)
+            .frame(minHeight: compact ? 48 : wide ? 60 : 56)
             .background(Theme.solid.opacity(0.075), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("New inspection")
     }
 
-    private func plan(_ scope: Scope, _ art: Sketch.Subject, _ color: Color, compact: Bool, wide: Bool) -> some View {
+    private func plan(_ scope: Scope, _ art: Sketch.Subject, _ color: Color, compact: Bool, wide: Bool, slim: Bool) -> some View {
         let detail = scope == .quick ? "Core checks & guidance" : "Adds rotation & more guides"
-        return tile(scope == .quick ? "Quick inspection" : "Full inspection", detail, art, color, compact: compact, wide: wide) {
+        return tile(scope == .quick ? "Quick inspection" : "Full inspection", detail, art, color, compact: compact, wide: wide, slim: slim) {
             model.scope = scope
             model.newInspection()
         }
     }
 
     private func tile(_ title: String, _ detail: String, _ subject: Sketch.Subject, _ color: Color,
-                      compact: Bool, wide: Bool, perform: @escaping () -> Void) -> some View {
+                      compact: Bool, wide: Bool, slim: Bool, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(wide ? .title3.bold() : .headline).tracking(-0.4).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(wide ? .subheadline : .caption).foregroundStyle(Theme.solid.opacity(0.8))
-                    .frame(minHeight: type > .large ? nil : compact ? 24 : 30, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: slim ? 2 : 4) {
+                Text(title).font(slim ? .subheadline.bold() : wide ? .title3.bold() : .headline).tracking(-0.4).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(slim ? .caption : wide ? .subheadline : .caption).foregroundStyle(Theme.solid.opacity(0.8))
+                    .frame(minHeight: type > .large ? nil : (slim ? 18 : compact ? 24 : 30), alignment: .topLeading)
                     .fixedSize(horizontal: false, vertical: true)
-                if wide { Spacer(minLength: 10) }
+                if wide && !slim { Spacer(minLength: 10) }
                 HStack(alignment: .bottom, spacing: 0) {
                     Sketch(subject: subject)
-                        .frame(maxWidth: wide ? 116 : compact ? 80 : 94)
-                        .frame(height: wide ? 116 : compact ? 80 : 94)
-                        .offset(x: -6, y: 1)
+                        .frame(maxWidth: slim ? 60 : wide ? 116 : compact ? 80 : 94)
+                        .frame(height: slim ? 60 : wide ? 116 : compact ? 80 : 94)
+                        .offset(x: -4, y: 1)
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.right")
-                        .font(.body.weight(.medium))
-                        .frame(width: wide ? 40 : 36, height: wide ? 40 : 36)
+                        .font((slim ? Font.caption : Font.body).weight(.medium))
+                        .frame(width: slim ? 30 : wide ? 40 : 36, height: slim ? 30 : wide ? 40 : 36)
                         .background(Theme.solid.opacity(0.10), in: Circle())
-                        .padding(.bottom, compact ? 10 : 14)
+                        .padding(.bottom, slim ? 6 : compact ? 10 : 14)
                 }
             }
-            .padding(.top, wide ? 22 : compact ? 14 : 18).padding(.horizontal, wide ? 20 : 16)
-            .frame(maxWidth: .infinity, minHeight: wide ? 236 : nil, alignment: .topLeading)
+            .padding(.top, slim ? 12 : wide ? 22 : compact ? 14 : 18).padding(.horizontal, slim ? 14 : wide ? 20 : 16)
+            .frame(maxWidth: .infinity, minHeight: slim ? 108 : wide ? 236 : nil, alignment: .topLeading)
             .background(color)
-            .clipShape(RoundedRectangle(cornerRadius: compact ? 28 : 34))
+            .clipShape(RoundedRectangle(cornerRadius: slim ? 24 : compact ? 28 : 34))
         }.buttonStyle(.plain).multilineTextAlignment(.leading)
     }
 }
