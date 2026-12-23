@@ -39,7 +39,7 @@ struct MotionPanel: View {
                         }.buttonStyle(.borderedProminent).controlSize(.large)
                     }
                     Text("Development only. Readings stay in memory while this sheet is open. They don’t affect your report.").foregroundStyle(Theme.muted)
-                }.padding()
+                }.pilotSheetContent()
             }.background(Theme.background)
             .navigationTitle("Motion sensors").navigationBarTitleDisplayMode(.inline)
             .toolbar {

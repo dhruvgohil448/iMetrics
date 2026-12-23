@@ -13,7 +13,8 @@ struct VoiceCheck: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if PilotModel.device.simulator {
-                        Text("Audio checks require a physical iPhone").font(.headline).panel()
+                        InstrumentRow(title: "Audio checks require a physical iPhone", symbol: "waveform",
+                                      detail: "The microphone and speaker remain unverified.").panel()
                     } else {
                         switch audio.phase {
                         case .idle:
@@ -44,7 +45,7 @@ struct VoiceCheck: View {
                             Button("Discard and retry") { audio.stop() }
                         }
                     }
-                }.controlSize(.large).padding().frame(maxWidth: .infinity, alignment: .leading)
+                }.controlSize(.large).pilotSheetContent()
             }
             .background(Theme.background)
             .navigationTitle("Mic & speaker").navigationBarTitleDisplayMode(.inline)

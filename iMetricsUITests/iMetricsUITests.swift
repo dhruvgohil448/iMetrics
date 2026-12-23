@@ -258,6 +258,37 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["ID-01 · Mismatch"].waitForExistence(timeout: 6))
     }
 
+    func testReportNavigationAndLayout() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        tap("Reports", app)
+        let home = app.buttons["Go to Home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        XCTAssertLessThan(home.frame.maxY, app.buttons["Reports"].frame.minY)
+        capture("EmptyReports", app)
+        home.tap()
+        tap("Inspect", app)
+        let permission = app.buttons["I have permission"]
+        XCTAssertTrue(permission.waitForExistence(timeout: 10))
+        capture("InspectionSetup", app)
+        permission.tap()
+        tap("No danger observed", app)
+        XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 10))
+        capture("InspectionGrid", app)
+        tap("Home", app)
+        tap("Archive inspection", app)
+        tap("Archive and finish", app)
+        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 10))
+        tap("Reports", app)
+        let report = app.staticTexts["Quick inspection"]
+        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        capture("ReportList", app)
+        report.tap()
+        XCTAssertTrue(app.staticTexts["Inspection coverage"].waitForExistence(timeout: 10))
+        capture("ReportDetail", app)
+    }
+
     func testArchivePilot() {
         let app = startPilot()
         tap("No danger observed", app)

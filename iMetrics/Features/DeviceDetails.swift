@@ -94,6 +94,7 @@ struct DeviceForm: View {
                     Toggle("Wireless charging pad", isOn: $details.wirelessPad)
                 }
             }
+            .pilotListStyle()
             .navigationTitle("Device details")
             .onAppear { price = details.askingPrice?.formatted(.number.grouping(.never)) ?? "" }
             .interactiveDismissDisabled()

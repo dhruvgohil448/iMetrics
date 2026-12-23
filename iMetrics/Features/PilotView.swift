@@ -29,15 +29,16 @@ struct PilotView: View {
     var body: some View {
         Group {
             if model.tab == .reports {
-                ReportHistory(model: model)
+                ReportHistory(model: model) { settings = true }
             } else {
                 screen(model.tab == .home ? .home : model.page)
             }
         }
-        .fontDesign(.rounded)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PilotDock(model: model).padding(.top, 8)
+        .floatingPilotDock {
+            PilotDock(model: model)
         }
+        .fontDesign(.rounded)
+        .background(Theme.background.ignoresSafeArea())
         .alert("Rename inspection", isPresented: $renaming) {
             TextField("Inspection name", text: $newName)
             Button("Save name") { model.rename(newName) }.disabled(PilotModel.validName(newName) == nil)
@@ -53,7 +54,7 @@ struct PilotView: View {
         .sheet(isPresented: $camera) { CameraCheck(model: model) }
         .sheet(isPresented: $power) {
             NavigationStack {
-                ScrollView { DeviceReadings(model: model).padding() }
+                ScrollView { DeviceReadings(model: model).pilotSheetContent() }
                     .background(Theme.background)
                     .navigationTitle("Battery & device")
                     .toolbar { Button("Done") { power = false } }
@@ -101,6 +102,7 @@ struct PilotView: View {
                         Link("Apple Support", destination: URL(string: "https://support.apple.com/")!)
                     }
                 }
+                .pilotListStyle()
                 .navigationTitle("Settings")
                 .toolbar { Button("Done") { settings = false } }
                 .confirmationDialog("Delete the active inspection and all archived reports?", isPresented: $eraseAll, titleVisibility: .visible) {
@@ -123,33 +125,31 @@ struct PilotView: View {
 
     private func screen(_ page: PilotModel.Page) -> some View {
         let dashboard = page == .home && model.session == nil && !model.busy && model.error == nil
-        return ScrollView {
+        return Group {
             if dashboard {
                 Dashboard(model: model) { settings = true }
-                    .padding(.bottom, 20)
             } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    BrandHeader(showEnvironment: true) { settings = true }
-                        .disabled(model.busy || model.error != nil)
-                    if let error = model.error {
-                        Text(error)
-                        action("Retry", model.retrySave)
-                    } else if model.busy {
-                        ProgressView("Updating inspection")
-                    } else {
-                        content(page)
+                PilotPage(title: page == .results ? "Results" : page == .home ? "iMetrics" : "Inspection",
+                          subtitle: PilotModel.device.simulator ? "Simulator · Development only" : "Development only",
+                          settings: { settings = true }) { layout in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: layout.spacing) {
+                            if let error = model.error {
+                                Text(error)
+                                action("Retry", model.retrySave)
+                            } else if model.busy {
+                                ProgressView("Updating inspection")
+                            } else {
+                                content(page, layout: layout)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, layout.margin)
+                        .padding(.top, layout.spacing)
+                        .padding(.bottom, 24)
                     }
+                    .pilotScrollEdgeSoftBottom()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24)
-            }
-        }
-        .background(alignment: .top) {
-            if dashboard {
-                VStack(spacing: 0) {
-                    Theme.peach.frame(height: 120)
-                    Spacer()
-                }.ignoresSafeArea(edges: .top)
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -171,6 +171,7 @@ struct PilotView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            .background(Theme.background.ignoresSafeArea())
             .interactiveDismissDisabled()
             .accessibilityAction(.escape) { model.finish(.interrupted) }
     }
@@ -197,48 +198,54 @@ struct PilotView: View {
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
-    @ViewBuilder func content(_ page: PilotModel.Page) -> some View {
+    @ViewBuilder func content(_ page: PilotModel.Page, layout: PilotLayout) -> some View {
         switch page {
-        case .home: home
-        case .consent: setup
-        case .safety: preflight
+        case .home: home(layout)
+        case .consent: setup(layout)
+        case .safety: preflight(layout)
         case .overview, .results:
-            if let session = model.session { inspection(session, results: page == .results) }
+            if let session = model.session { inspection(session, results: page == .results, layout: layout) }
         }
     }
 
-    private var home: some View {
+    private func home(_ layout: PilotLayout) -> some View {
         Group {
             if let session = model.session {
                 let savedReport = session.snapshot(at: Date())
                 let blocked = savedReport.verdict == .doNotProceed
-                InstrumentHero(art: session.stopped || blocked ? .stop : .phone,
-                               eyebrow: session.stopped ? "Safety stop" : blocked ? "Do not proceed" : "In progress",
-                               title: session.title,
-                               detail: session.stopped ? "Stop charging and testing. Seek qualified service." :
-                                session.modelLabel + " · " + session.created.formatted(date: .abbreviated, time: .omitted))
-                if session.stopped {
-                    action("View results") { open(true) }
-                } else {
-                    let progress = GuideProgress(session)
-                    if !blocked, model.sameEnvironment, !model.needsConsent, let next = progress.next {
-                        InstrumentRow(title: "Next · " + next.title, symbol: "bookmark",
-                                      detail: progress.summary).panel(12)
+                layout.pair {
+                    VStack(alignment: .leading, spacing: layout.spacing) {
+                        InstrumentHero(art: session.stopped || blocked ? .stop : .phone,
+                                       eyebrow: session.stopped ? "Safety stop" : blocked ? "Do not proceed" : "In progress",
+                                       title: session.title,
+                                       detail: session.stopped ? "Stop charging and testing. Seek qualified service." :
+                                        session.modelLabel + " · " + session.created.formatted(date: .abbreviated, time: .omitted))
+                        if session.stopped {
+                            action("View results") { open(true) }
+                        } else {
+                            let progress = GuideProgress(session)
+                            if !blocked, model.sameEnvironment, !model.needsConsent, let next = progress.next {
+                                InstrumentRow(title: "Next · " + next.title, symbol: "bookmark",
+                                              detail: progress.summary).panel(12)
+                            }
+                            action("Resume inspection") { open(false) }
+                        }
                     }
-                    action("Resume inspection") { open(false) }
+                    VStack(alignment: .leading, spacing: layout.spacing) {
+                        CoveragePanel(report: savedReport)
+                        VStack(spacing: 8) {
+                            if !session.stopped {
+                                row("View results", "chart.bar.xaxis") { open(true) }
+                                Divider()
+                            }
+                            row("Rename inspection", "pencil") { newName = session.title; renaming = true }
+                            Divider()
+                            row("Archive inspection", "archivebox") { archiving = true }
+                            Divider()
+                            row("Delete inspection", "trash", color: .red) { deleting = true }
+                        }.panel()
+                    }
                 }
-                CoveragePanel(report: savedReport)
-                VStack(spacing: 8) {
-                    if !session.stopped {
-                        row("View results", "chart.bar.xaxis") { open(true) }
-                        Divider()
-                    }
-                    row("Rename inspection", "pencil") { newName = session.title; renaming = true }
-                    Divider()
-                    row("Archive inspection", "archivebox") { archiving = true }
-                    Divider()
-                    row("Delete inspection", "trash", color: .red) { deleting = true }
-                }.panel()
             }
             if let latest = model.library.history.first {
                 row("Latest · " + latest.session.title, "doc.text") { model.tab = .reports }.panel()
@@ -251,57 +258,68 @@ struct PilotView: View {
         model.tab = .inspect
     }
 
-    private var setup: some View {
+    private func setup(_ layout: PilotLayout) -> some View {
         Group {
             InstrumentHero(art: .consent, eyebrow: "01  /  Setup", title: "Owner permission",
                            detail: "Ask the owner before testing. Let them enter their own credentials.")
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Purpose").font(.headline)
-                Picker("Purpose", selection: $model.preflight.buying) {
-                    Text("Buying").tag(true)
-                    Text("My phone").tag(false)
-                }.pickerStyle(.segmented)
-                Text("Inspection plan").font(.headline)
-                Picker("Scope", selection: $model.scope) {
-                    Text("Quick").tag(Scope.quick)
-                    Text("Full").tag(Scope.full)
-                }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 14) {
+                layout.pair {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Purpose").font(.headline)
+                        Picker("Purpose", selection: $model.preflight.buying) {
+                            Text("Buying").tag(true)
+                            Text("My phone").tag(false)
+                        }.pickerStyle(.segmented)
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Inspection plan").font(.headline)
+                        Picker("Scope", selection: $model.scope) {
+                            Text("Quick").tag(Scope.quick)
+                            Text("Full").tag(Scope.full)
+                        }.pickerStyle(.segmented)
+                    }
+                }
                 Divider()
                 row("Device & purchase details", "iphone") { showDetails = true }
                 if !model.details.summary.isEmpty { Text(model.details.summary).font(.footnote) }
-            }.panel()
-            InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
-                          detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
-            action("I have permission", model.grantConsent)
+            }.panel(layout.wide ? 20 : 16)
+            layout.pair {
+                InstrumentRow(title: "Saved on this phone", symbol: "lock.fill",
+                              detail: "Device details, price, consent, answers, times and touch cells. Backups may include these. Delete in Settings.")
+                action("I have permission", model.grantConsent)
+                    .frame(maxWidth: layout.wide ? 300 : .infinity)
+            }
         }
     }
 
-    private var preflight: some View {
+    private func preflight(_ layout: PilotLayout) -> some View {
         Group {
             InstrumentHero(art: .shield, eyebrow: "02  /  Safety", title: "Check for danger",
                            detail: "If anything seems unsafe, stop here. Do not charge the phone.")
-            VStack(spacing: 8) {
-                InstrumentRow(title: "Swelling or lifted glass", symbol: "rectangle.compress.vertical")
-                Divider()
-                InstrumentRow(title: "Excessive heat or unusual smell", symbol: "thermometer.high")
-                Divider()
-                InstrumentRow(title: "Signs of liquid damage", symbol: "drop")
-            }.panel()
-            DisclosureGroup {
-                Text("Compare the claimed model, capacity and iOS version with Settings → General → About. Keep serial numbers private.")
-                    .font(.subheadline).padding(.top, 12)
-                Picker("Identity", selection: $model.preflight.identity) {
-                    ForEach(Preflight.Identity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                if model.preflight.buying {
-                    Picker("Ownership", selection: $model.preflight.ownership) {
-                        ForEach(Preflight.Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            layout.pair {
+                VStack(spacing: 8) {
+                    InstrumentRow(title: "Swelling or lifted glass", symbol: "rectangle.compress.vertical")
+                    Divider()
+                    InstrumentRow(title: "Excessive heat or unusual smell", symbol: "thermometer.high")
+                    Divider()
+                    InstrumentRow(title: "Signs of liquid damage", symbol: "drop")
+                }.panel()
+                DisclosureGroup {
+                    Text("Compare the claimed model, capacity and iOS version with Settings → General → About. Keep serial numbers private.")
+                        .font(.subheadline).padding(.top, 12)
+                    Picker("Identity", selection: $model.preflight.identity) {
+                        ForEach(Preflight.Identity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                }
-            } label: {
-                InstrumentRow(title: "Identity and ownership", symbol: "person.text.rectangle")
-            }.panel(12)
-            let choices = typeSize > .xLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 8))
+                    if model.preflight.buying {
+                        Picker("Ownership", selection: $model.preflight.ownership) {
+                            ForEach(Preflight.Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                    }
+                } label: {
+                    InstrumentRow(title: "Identity and ownership", symbol: "person.text.rectangle")
+                }.panel(12)
+            }
+            let choices = typeSize > .xLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: layout.gap))
             choices {
                 Button("Stop for safety") { model.create(unsafe: true) }
                     .font(.subheadline.bold())
@@ -329,24 +347,34 @@ struct PilotView: View {
         }
     }
 
-    private func checkTile(_ title: String, _ symbol: String, _ detail: String, _ color: Color,
+    private func checkTile(_ layout: PilotLayout, _ title: String, _ symbol: String, _ detail: String, _ color: Color,
                            perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Image(systemName: symbol).font(.headline)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption)
+        let compact = layout.compactHeight
+        return Button(action: perform) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 5) {
+                let label = Text(title).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Image(systemName: symbol).font(compact ? .subheadline : .headline)
+                    if compact {
+                        label
+                    } else {
+                        Spacer()
+                        Image(systemName: "arrow.up.right").font(.caption.bold())
+                            .frame(width: 24, height: 24).background(Theme.solid.opacity(0.08), in: Circle())
+                    }
                 }
-                Text(title).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.caption).foregroundStyle(Theme.muted)
+                if !compact { label }
+                Text(detail).font(.caption).foregroundStyle(Theme.solid.opacity(0.75))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(color, in: RoundedRectangle(cornerRadius: 20))
+            .padding(.horizontal, compact ? 10 : 14).padding(.vertical, compact ? 9 : 11)
+            .frame(maxWidth: .infinity, minHeight: compact ? 62 : 96, alignment: .leading)
+            .background(color, in: RoundedRectangle(cornerRadius: compact ? 20 : 24))
+            .multilineTextAlignment(.leading)
         }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(detail)
     }
 
-    @ViewBuilder private func inspection(_ session: Inspection, results: Bool) -> some View {
+    @ViewBuilder private func inspection(_ session: Inspection, results: Bool, layout: PilotLayout) -> some View {
         let snapshot = session.snapshot(at: Date())
         let stopped = snapshot.verdict == .stop
         let progress = GuideProgress(session)
@@ -361,10 +389,12 @@ struct PilotView: View {
             InstrumentHero(art: .pause, eyebrow: "Partial results", title: "Pause before payment",
                            detail: "Confirm ownership and activation before paying.")
         } else if canGuide, let next = progress.next {
-            VStack(alignment: .leading, spacing: 8) {
+            layout.pair {
                 Text(session.scope.rawValue.capitalized + " · Next · " + next.title)
                     .font(.headline).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: layout.wide ? 56 : nil, alignment: .leading)
                 action(progress.recorded == 0 ? "Start guided checks" : "Continue guided checks") { walkthrough = true }
+                    .frame(maxWidth: layout.wide ? 300 : .infinity)
             }.padding(14).background(Theme.lilac, in: RoundedRectangle(cornerRadius: Theme.radius))
         } else {
             InstrumentHero(art: .touch, eyebrow: session.scope.rawValue.capitalized + " inspection",
@@ -394,18 +424,29 @@ struct PilotView: View {
                     Spacer()
                     Button("Stop for safety") { model.stopBeforeCapture() }.foregroundStyle(.red).frame(minHeight: 44)
                 }.font(.subheadline.weight(.medium)).frame(minHeight: 44).padding(.horizontal, 8)
-                let columns = typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 10)]
-                LazyVGrid(columns: columns, spacing: 10) {
-                    checkTile("Guided checks", "checklist", progress.summary, Theme.surface) { showGuides = true }
-                    let reviewed = Set(session.observations.map { $0.attempt.testID }).intersection(["CA-01", "CA-04"]).count
-                    checkTile("Camera", "camera", reviewed == 0 ? "Rear & front" : "\(reviewed) of 2 recorded", Theme.peach) { camera = true }
-                    checkTile("Motion sensors", "gyroscope", session.scope == .full ? "Tilt & rotation" : "Accelerometer", Theme.mint) { motion = true }
-                    checkTile("Biometric check", "faceid", "Face ID or Touch ID", Theme.surface) { biometrics = true }
-                    checkTile("Display colors", "circle.hexagongrid", model.dualDisplay ? "Outer \(session.viewedPatterns(on: .outer))/6 · Inner \(session.viewedPatterns(on: .inner))/6" : "\(session.viewedPatterns) of 6 viewed", Theme.surface) { chooseScreen(.colors) }
-                    checkTile("Battery & device", "battery.75percent", "Power & heat", Theme.yellow) { power = true }
-                    let touch = model.dualDisplay ? "Touch check" : session.records.isEmpty ? "Start touch check" : "Retry touch check"
-                    checkTile(touch, "hand.draw", "Trace grid · 90 sec", Theme.lilac) { chooseScreen(.touch) }
-                    checkTile("Mic & speaker", "waveform", "Record & listen", Theme.peach) { voice = true }
+                let reviewed = Set(session.observations.map { $0.attempt.testID }).intersection(["CA-01", "CA-04"]).count
+                let touch = model.dualDisplay ? "Touch check" : session.records.isEmpty ? "Start touch check" : "Retry touch check"
+                VStack(spacing: layout.gap) {
+                    layout.checkRow {
+                        layout.checkPair {
+                            checkTile(layout, "Guided checks", "checklist", progress.summary, Theme.surface) { showGuides = true }
+                            checkTile(layout, "Camera", "camera", reviewed == 0 ? "Rear & front" : "\(reviewed) of 2 recorded", Theme.peach) { camera = true }
+                        }
+                        layout.checkPair {
+                            checkTile(layout, "Motion sensors", "gyroscope", session.scope == .full ? "Tilt & rotation" : "Accelerometer", Theme.mint) { motion = true }
+                            checkTile(layout, "Biometric check", "faceid", "Face ID or Touch ID", Theme.surface) { biometrics = true }
+                        }
+                    }
+                    layout.checkRow {
+                        layout.checkPair {
+                            checkTile(layout, "Display colors", "circle.hexagongrid", model.dualDisplay ? "Outer \(session.viewedPatterns(on: .outer))/6 · Inner \(session.viewedPatterns(on: .inner))/6" : "\(session.viewedPatterns) of 6 viewed", Theme.surface) { chooseScreen(.colors) }
+                            checkTile(layout, "Battery & device", "battery.75percent", "Power & heat", Theme.yellow) { power = true }
+                        }
+                        layout.checkPair {
+                            checkTile(layout, touch, "hand.draw", "Trace grid · 90 sec", Theme.lilac) { chooseScreen(.touch) }
+                            checkTile(layout, "Mic & speaker", "waveform", "Record & listen", Theme.peach) { voice = true }
+                        }
+                    }
                 }
                 Button("Skip touch check") { chooseScreen(.skip) }.foregroundStyle(Theme.accent).frame(minHeight: 44)
                 if results { touchHistory(session) }
@@ -437,7 +478,15 @@ struct PilotView: View {
                 if let amount = details.askingPrice { Text(amount.formatted(.currency(code: details.currency))) }
             }.panel()
         }
-        CoveragePanel(report: snapshot)
+        if layout.wide && (!results || stopped) && !session.records.isEmpty {
+            layout.pair {
+                CoveragePanel(report: snapshot)
+                touchHistory(session)
+            }
+        } else {
+            CoveragePanel(report: snapshot)
+            if !results || stopped { touchHistory(session) }
+        }
         if stopped {
             VStack(alignment: .leading, spacing: 10) {
                 Text("What needs attention").font(.headline)
@@ -448,7 +497,6 @@ struct PilotView: View {
                               detail: "Unverified. Wait to pay until you can confirm both.", color: .orange)
             }.panel()
         }
-        if !results || stopped { touchHistory(session) }
         VStack(spacing: 8) {
             row("Preview development PDF", "doc.richtext") { pdf = PilotPDF(session: session, at: Date()) }
             Divider()

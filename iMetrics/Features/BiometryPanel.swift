@@ -28,7 +28,7 @@ struct BiometryPanel: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).panel()
                     Text("iOS handles authentication. This preview stores no biometric data and leaves the report unchanged. Authentication cannot verify ownership, original parts or enrollment after reset.")
                         .foregroundStyle(Theme.muted)
-                }.padding()
+                }.pilotSheetContent()
             }
             .background(Theme.background)
             .navigationTitle("Biometric check").navigationBarTitleDisplayMode(.inline)

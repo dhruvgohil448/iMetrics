@@ -57,8 +57,7 @@ struct DeviceProfileView: View {
                     Link("Identify your iPhone model", destination: URL(string: "https://support.apple.com/en-us/108044")!)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .pilotListStyle()
             .navigationTitle("Device profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }

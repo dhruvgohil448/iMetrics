@@ -88,6 +88,7 @@ struct ScopeView: View {
                 }
                 if entries.isEmpty { Text("No matching checks") }
             }
+            .pilotListStyle()
             .navigationTitle("Inspection plan")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Name or check ID")

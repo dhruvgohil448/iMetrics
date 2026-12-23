@@ -88,6 +88,7 @@ struct GuideList: View {
                         }
                     }
                 }
+                .pilotListStyle()
                 .navigationTitle("Guided checks")
                 .searchable(text: $search, prompt: "Search checks")
                 .toolbar {
@@ -126,7 +127,7 @@ struct GuidedWalkthrough: View {
                         if let saved {
                             Text(saved).font(.footnote).foregroundStyle(Theme.muted)
                         }
-                    }.padding(.horizontal).padding(.vertical, 8)
+                    }.frame(maxWidth: 700, alignment: .leading).padding(.horizontal).padding(.vertical, 8).frame(maxWidth: .infinity)
                     if let guide = progress.next {
                         GuideDetail(model: model, guide: guide, sequential: true)
                             .id(guide.id)
@@ -233,7 +234,7 @@ private struct GuideDetail: View {
                 if let session = model.session {
                     ObservationHistory(records: session.observations.filter { $0.attempt.testID == guide.id })
                 }
-            }.padding(16)
+            }.pilotSheetContent()
         }
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)

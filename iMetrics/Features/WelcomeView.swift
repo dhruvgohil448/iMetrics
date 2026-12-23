@@ -21,6 +21,7 @@ struct PilotEntry: View {
 struct WelcomeView: View {
     let finish: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var type
     @State private var index = 0
     private struct Step {
         let title: String
@@ -36,50 +37,88 @@ struct WelcomeView: View {
 
     var body: some View {
         let step = steps[index]
-        VStack(spacing: 0) {
-            HStack {
-                Label("iMetrics", systemImage: "waveform").font(.headline)
-                Spacer()
-                Button("Skip tour", action: finish).frame(minHeight: 44)
-            }.padding(.horizontal, 22)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ZStack {
-                        Circle().fill(Theme.surface.opacity(0.45)).padding(25)
-                        Sketch(subject: step.art).padding(32)
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let asymmetric = proxy.hasAsymmetricHorizontalInsets
+            let expanded = proxy.expandsHorizontally(wide: proxy.size.width >= 600 && !type.isAccessibilitySize)
+            let fullWidth = expanded ? proxy.size.width + insets.leading + insets.trailing : proxy.size.width
+            let layout = PilotLayout(width: fullWidth, height: proxy.size.height, type: type,
+                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth))
+            let duoOuter = expanded && asymmetric && !layout.wide
+
+            VStack(spacing: 0) {
+                HStack {
+                    Label("iMetrics", systemImage: "waveform").font(.headline)
+                    Spacer()
+                    Button("Skip tour", action: finish).frame(minHeight: 44)
+                }
+                .padding(.horizontal, 22)
+                .padding(.leading, expanded ? insets.leading : 0)
+                .padding(.trailing, expanded ? insets.trailing : 0)
+                .frame(minHeight: duoOuter ? 148 : nil, alignment: duoOuter ? .top : .center)
+                .padding(.top, duoOuter ? 12 : 0)
+                ScrollView {
+                    ViewThatFits(in: .horizontal) {
+                        if !type.isAccessibilitySize {
+                            HStack(spacing: max(28, layout.divisionGap)) {
+                                illustration(step, height: layout.wide ? 300 : 250).frame(width: 280)
+                                description(step).frame(minWidth: 310)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 20) {
+                            illustration(step, height: layout.compactHeight ? 210 : 250)
+                            description(step)
+                        }
                     }
-                    .frame(maxWidth: .infinity).frame(height: 250)
-                    .background(step.color, in: RoundedRectangle(cornerRadius: 36))
-                    .accessibilityHidden(true)
-                    Text(step.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Text(step.copy).font(.title3).foregroundStyle(Theme.muted).lineSpacing(3)
-                }.padding(22).id(index)
+                    .padding(layout.margin)
+                    .id(index)
                     .transition(reduced ? .identity : .opacity.combined(with: .offset(y: 12)))
+                }
+                .pilotScrollEdgeSoftBottom()
+                HStack(spacing: 8) {
+                    ForEach(steps.indices, id: \.self) { i in
+                        Capsule().fill(Theme.solid.opacity(i == index ? 1 : 0.18))
+                            .frame(width: i == index ? 26 : 8, height: 8)
+                    }
+                }.accessibilityElement().accessibilityLabel("Step \(index + 1) of \(steps.count)")
+                HStack {
+                    if index > 0 {
+                        Button { index -= 1 } label: {
+                            Image(systemName: "arrow.left").frame(width: 52, height: 52)
+                        }.accessibilityLabel("Previous step")
+                    }
+                    Button {
+                        if index == steps.count - 1 { finish() } else { index += 1 }
+                    } label: {
+                        Text(index == steps.count - 1 ? "Get started" : "Continue")
+                            .font(.headline).padding().frame(maxWidth: .infinity, minHeight: 54)
+                            .foregroundStyle(Theme.inverse).background(Theme.solid, in: Capsule())
+                    }
+                }.padding(20)
             }
-            HStack(spacing: 8) {
-                ForEach(steps.indices, id: \.self) { i in
-                    Capsule().fill(Theme.solid.opacity(i == index ? 1 : 0.18))
-                        .frame(width: i == index ? 26 : 8, height: 8)
-                }
-            }.accessibilityElement().accessibilityLabel("Step \(index + 1) of \(steps.count)")
-            HStack {
-                if index > 0 {
-                    Button { index -= 1 } label: {
-                        Image(systemName: "arrow.left").frame(width: 52, height: 52)
-                    }.accessibilityLabel("Previous step")
-                }
-                Button {
-                    if index == steps.count - 1 { finish() } else { index += 1 }
-                } label: {
-                    Text(index == steps.count - 1 ? "Get started" : "Continue")
-                        .font(.headline).padding().frame(maxWidth: .infinity, minHeight: 54)
-                        .foregroundStyle(Theme.inverse).background(Theme.solid, in: Capsule())
-                }
-            }.padding(20)
+            .frame(maxWidth: 960, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            .ignoresSafeArea(.container, edges: expanded ? .horizontal : [])
         }
         .animation(reduced ? nil : .smooth(duration: 0.35), value: index)
         .foregroundStyle(Theme.solid).fontDesign(.rounded)
         .background(Theme.background.ignoresSafeArea())
+    }
+    private func illustration(_ step: Step, height: CGFloat = 250) -> some View {
+        ZStack {
+            Circle().fill(Theme.surface.opacity(0.45)).padding(25)
+            Sketch(subject: step.art).frame(width: height * 0.74, height: height * 0.74)
+        }
+        .frame(maxWidth: .infinity).frame(height: height)
+        .background(step.color, in: RoundedRectangle(cornerRadius: 36))
+        .accessibilityHidden(true)
+    }
+
+    private func description(_ step: Step) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(step.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text(step.copy).font(.title3).foregroundStyle(Theme.muted).lineSpacing(3)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 #endif

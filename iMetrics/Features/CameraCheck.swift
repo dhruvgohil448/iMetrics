@@ -134,7 +134,7 @@ struct CameraCheck: View {
                             }
                         }
                     }
-                }.padding().frame(maxWidth: .infinity, alignment: .leading)
+                }.pilotSheetContent()
             }
             .background(Theme.background)
             .navigationTitle("Camera").navigationBarTitleDisplayMode(.inline)

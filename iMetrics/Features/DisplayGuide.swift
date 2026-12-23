@@ -18,6 +18,7 @@ struct DisplayGuide: View {
     @ObservedObject var model: PilotModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
     @State private var showing: Pattern?
     @State private var reviewing: Pattern?
 
@@ -35,31 +36,34 @@ struct DisplayGuide: View {
                     if let pattern = reviewing {
                         review(pattern)
                     } else {
-                        ForEach(Pattern.allCases) { pattern in
-                            let last = model.session?.displayHistory.last { $0.pattern == pattern && $0.screen == model.screen }
-                            Button {
-                                Task {
-                                    if await model.beginPattern(pattern) { showing = pattern }
-                                }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Circle().fill(pattern.color).frame(width: 32, height: 32)
-                                        .overlay(Circle().stroke(Theme.muted.opacity(0.5)))
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(pattern.rawValue.capitalized).font(.headline)
-                                        Text(last?.response.rawValue ?? "Not viewed").font(.footnote)
+                        let columns = type.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 255), spacing: 14)]
+                        LazyVGrid(columns: columns, spacing: 14) {
+                            ForEach(Pattern.allCases) { pattern in
+                                let last = model.session?.displayHistory.last { $0.pattern == pattern && $0.screen == model.screen }
+                                Button {
+                                    Task {
+                                        if await model.beginPattern(pattern) { showing = pattern }
                                     }
-                                    Spacer()
-                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                }.panel(14)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Circle().fill(pattern.color).frame(width: 32, height: 32)
+                                            .overlay(Circle().stroke(Theme.muted.opacity(0.5)))
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(pattern.rawValue.capitalized).font(.headline)
+                                            Text(last?.response.rawValue ?? "Not viewed").font(.footnote)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    }.panel(14)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Show " + pattern.rawValue)
+                                .accessibilityValue(last?.response.rawValue ?? "Not viewed")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Show " + pattern.rawValue)
-                            .accessibilityValue(last?.response.rawValue ?? "Not viewed")
                         }
                     }
                 }
-                .padding(16)
+                .pilotSheetContent()
             }
             .background(Theme.background)
             .navigationTitle("Display colors")
