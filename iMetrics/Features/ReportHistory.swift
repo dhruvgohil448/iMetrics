@@ -133,11 +133,7 @@ struct ArchivedDetail: View {
         .navigationTitle(item.session.title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPlan) { ScopeView(report: item.report, session: item.session) }
-        .sheet(item: $pdf) { preview in
-            NavigationStack {
-                PDFPreview(pdf: preview).toolbar { Button("Done") { pdf = nil } }
-            }
-        }
+        .sheet(item: $pdf) { preview in DevelopmentPreview(pdf: preview) }
     }
 
     private var critical: [Concern] {

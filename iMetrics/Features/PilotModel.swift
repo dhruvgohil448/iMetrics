@@ -56,6 +56,16 @@ final class PilotModel: ObservableObject {
         self.store = store
     }
 
+    @Published var screen: InspectionScreen?
+    var dualDisplay: Bool {
+        #if targetEnvironment(simulator)
+        let id = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? ""
+        #else
+        let id = Self.device.model
+        #endif
+        return Registry.profile(for: id)?.dualDisplay == true
+    }
+
     var hot: Bool {
         [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
     }
@@ -142,6 +152,7 @@ final class PilotModel: ObservableObject {
 
     func newInspection() {
         guard session == nil else { return }
+        screen = nil
         secondPhone = false
         details = DeviceDetails()
         preflight = Preflight()
@@ -205,6 +216,8 @@ final class PilotModel: ObservableObject {
               var next = session, !next.stopped, next.pending == nil, next.pendingPattern == nil else { return false }
         guard !hot else { stopForThermalState(); return false }
         let token = generation
+        guard !dualDisplay || screen != nil else { return false }
+        next.pendingScreen = dualDisplay ? screen : nil
         next.pendingPattern = pattern
         var updated = library
         updated.active = next
@@ -235,10 +248,12 @@ final class PilotModel: ObservableObject {
         commit(next, page: .results)
     }
 
-    func saveObservation(_ id: String, answer: String? = nil, value: Int? = nil) -> Bool {
+    func saveObservation(_ id: String, answer: String? = nil, value: Int? = nil, guided: Bool = false) -> Bool {
         guard !busy, !running, active, sameEnvironment, var next = session,
               next.record(id, answer: answer, value: value, at: Date()) else { return false }
-        commit(next, page: .results)
+        let keepGoing = guided && next.observations.last?.attempt.finding == nil &&
+            next.snapshot(at: Date()).verdict != .doNotProceed && GuideProgress(next).next != nil
+        commit(next, page: keepGoing ? .overview : .results)
         return true
     }
 
@@ -246,6 +261,8 @@ final class PilotModel: ObservableObject {
         guard var next = session, !needsConsent, sameEnvironment, !busy, !running, next.pending == nil, next.pendingPattern == nil,
               next.snapshot(at: Date()).verdict != .stop else { return }
         cells = []
+        guard !dualDisplay || screen != nil else { return }
+        next.pendingScreen = dualDisplay ? screen : nil
         next.pending = Date()
         if skip || hot {
             next.finish(cells: [], reason: hot ? .unavailable : .skipped, durationMS: 0, at: Date())

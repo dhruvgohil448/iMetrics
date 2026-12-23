@@ -84,7 +84,7 @@ struct Dashboard: View {
                 Text("iOS " + UIDevice.current.systemVersion).font(.subheadline).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 22)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: type.isAccessibilitySize ? 1 : 2)
+            let columns = type.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 4)]
             LazyVGrid(columns: columns, spacing: 4) {
                 plan(.quick, .quick, Theme.lilac)
                 plan(.full, .full, Theme.yellow)
@@ -95,7 +95,7 @@ struct Dashboard: View {
             }
             .padding(.horizontal, 8)
             .padding(.top, -8)
-            Text("Guided checks & touch practice · Development only")
+            Text("After permission and safety, choose camera, audio, battery, motion, biometrics, display or touch. Sensor checks require a physical iPhone.")
                 .font(.footnote).foregroundStyle(Theme.muted)
                 .padding(.horizontal, 22)
         }
@@ -116,8 +116,8 @@ struct Dashboard: View {
     }
 
     private func plan(_ scope: Scope, _ art: Sketch.Subject, _ color: Color) -> some View {
-        let count = Catalog.all.filter { $0.depth == .quick || (scope == .full && $0.depth == .full) }.count
-        return tile(scope == .quick ? "Quick inspection" : "Full inspection", "\(count) planned checks", art, color) {
+        let detail = scope == .quick ? "Core checks & guidance" : "Adds rotation & more guides"
+        return tile(scope == .quick ? "Quick inspection" : "Full inspection", detail, art, color) {
             model.scope = scope
             model.newInspection()
         }

@@ -17,16 +17,21 @@ final class TouchSurface: UIView {
     var sample: ((Set<Int>) -> Void)?
     var changedSize: (() -> Void)?
     private var previous: CGSize?
+    private var invalidated = false
     private var visited = Set<Int>()
 
     override func layoutSubviews() {
         super.layoutSubviews()
         guard !bounds.isEmpty else { return }
-        if let previous, previous != bounds.size { changedSize?() }
+        if let previous, previous != bounds.size, !invalidated {
+            invalidated = true
+            changedSize?()
+        }
         previous = bounds.size
     }
 
     private func collect(_ touches: Set<UITouch>, event: UIEvent?) {
+        guard !invalidated else { return }
         let before = visited.count
         for touch in touches where touch.type == .direct {
             for point in event?.coalescedTouches(for: touch) ?? [touch] {

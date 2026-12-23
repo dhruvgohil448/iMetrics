@@ -14,6 +14,7 @@ struct TouchRecord: Codable, Identifiable {
     var sessionID: UUID?
     var appBuild: String?
     var stopSource: Source?
+    var screen: InspectionScreen?
 
     var summary: String {
         let status: String
@@ -24,7 +25,7 @@ struct TouchRecord: Codable, Identifiable {
         case .unavailable: status = "Safety stop"
         default: status = cells.count == 112 ? "Grid covered" : "Incomplete grid"
         }
-        return "\(status) · \(cells.count)/112 cells · Unverified"
+        return (screen?.prefix ?? "") + "\(status) · \(cells.count)/112 cells · Unverified"
     }
 
     var attempt: Attempt {
@@ -54,6 +55,7 @@ struct Inspection: Codable, Identifiable {
     var guided: [GuidedRecord]?
     var patterns: [DisplayObservation]?
     var pendingPattern: Pattern?
+    var pendingScreen: InspectionScreen?
     var thermalStopAt: Date?
 
     var title: String { name ?? "\(scope.rawValue.capitalized) inspection" }
@@ -86,11 +88,12 @@ struct Inspection: Codable, Identifiable {
 
     mutating func finish(cells: Set<Int>, reason: BlockReason?, durationMS: Int?, at date: Date, source: Source = .app) {
         guard let start = pending else { return }
-        let previous = records.last?.id
+        let previous = records.last(where: { $0.screen == pendingScreen })?.id
         records.append(TouchRecord(id: UUID(), started: start, finished: date, durationMS: durationMS,
                                    cells: cells, reason: reason, unsafe: reason == .unavailable,
                                    protocolVersion: 1, retryOf: previous, sessionID: id,
-                                   appBuild: build, stopSource: reason == .unavailable ? source : nil))
+                                   appBuild: build, stopSource: reason == .unavailable ? source : nil, screen: pendingScreen))
+        pendingScreen = nil
         pending = nil
     }
 }

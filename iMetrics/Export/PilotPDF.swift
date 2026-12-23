@@ -5,10 +5,14 @@ import PDFKit
 struct PilotPDF: Identifiable {
     let id: UUID
     let data: Data
+    let simulator: Bool
+    let hasConsent: Bool
 
     init(session: Inspection, at date: Date, snapshot: ReportSnapshot? = nil) {
         let report = snapshot ?? session.snapshot(at: date)
         id = report.id
+        simulator = session.simulator
+        hasConsent = session.consent?.version == 1
         let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
         data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
             var y: CGFloat = 800
@@ -28,7 +32,7 @@ struct PilotPDF: Identifiable {
                     let origin = session.simulator ? "SIMULATOR" : "DEVICE PILOT"
                     let title = "iMetrics   /   DEVELOPMENT ONLY   /   \(origin)   /   \(page)"
                     (title as NSString).draw(at: CGPoint(x: 40, y: 30), withAttributes: heading)
-                    ("Unvalidated preview. No buyer verdict or hardware certification." as NSString)
+                    ("Locally generated · Unsigned development preview · No hardware certification." as NSString)
                         .draw(at: CGPoint(x: 40, y: 757), withAttributes: body)
                     y = 66
                 }
@@ -63,9 +67,6 @@ struct PilotPDF: Identifiable {
             row("Only direct touches in the inset grid were counted. System edges were excluded.")
             for record in session.records {
                 row("\(record.stopSource == .buyer ? "Buyer" : "App") · \(record.finished.ISO8601Format()) · \(record.summary) · \(record.durationMS.map { String($0) + " ms" } ?? "Duration unknown")")
-            }
-            if let details = session.deviceDetails, !details.summary.isEmpty {
-                row("Buyer-entered device details · " + details.summary)
             }
             if !session.observations.isEmpty {
                 row("Guided observations", bold: true)
