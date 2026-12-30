@@ -2,6 +2,24 @@ import XCTest
 @testable import iMetrics
 
 final class FoundationTests: XCTestCase {
+    func testManualNotesStaySeparateAndSafetyLocksAnswers() {
+        var notes = BuyerChecklist(handover: false)
+        notes.record(.observed, for: "HO-03")
+        XCTAssertTrue(notes.answers.isEmpty)
+        notes.record(.concern, for: "ID-01")
+        notes.record(.skipped, for: "ID-04")
+        XCTAssertEqual(notes.summary, "1 to review · 6 not checked")
+        notes.stop()
+        notes.record(.observed, for: "ID-01")
+        XCTAssertTrue(notes.export.contains("STOP"))
+        XCTAssertTrue(notes.export.contains("Needs review"))
+        XCTAssertFalse(notes.export.contains("HO-03"))
+        let handover = BuyerChecklist(handover: true)
+        XCTAssertTrue(handover.export.contains("HO-03"))
+        XCTAssertFalse(handover.export.contains("ID-01"))
+        XCTAssertTrue(handover.export.contains("unverified"))
+    }
+
     let now = Date(timeIntervalSince1970: 100)
     let plan = InspectionPlan(scope: .quick, identifier: "iPhone15,4", osMajor: 17, hasSecondPhone: true)
 
@@ -40,6 +58,17 @@ final class FoundationTests: XCTestCase {
                                   .noIssueInTestedScope, id)
             }
             XCTAssertEqual(report(partial + [attempt(id, .pass, .seller)]).verdict, .pause)
+        }
+    }
+
+    func testPartialNetworkEvidenceCannotClearCriticalChecks() {
+        XCTAssertEqual(report([attempt("NW-03", .unverified(.timedOut), .app)]).outcomes["NW-03"], .unverified(.timedOut))
+        XCTAssertEqual(report([attempt("NW-05", .unverified(.skipped))]).outcomes["NW-05"], .unverified(.skipped))
+        XCTAssertEqual(report([attempt("AU-02", .warning, .buyer, .investigate)]).outcomes["AU-02"], .warning)
+        for (id, source) in [("NW-03", Source.app), ("NW-05", .buyer), ("AU-02", .buyer)] {
+            let attempts = complete.filter { $0.testID != id } + [attempt(id, .pass, source)]
+            XCTAssertEqual(report(attempts).verdict, .pause)
+            XCTAssertNotEqual(report(attempts).outcomes[id], .pass)
         }
     }
 

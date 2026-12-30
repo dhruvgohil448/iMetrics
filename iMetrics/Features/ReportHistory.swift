@@ -118,8 +118,7 @@ struct ReportHistory: View {
                 Text("Archive an inspection from Home to keep a read-only copy here.")
                     .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Button {
-                    model.tab = .home
-                    model.page = .home
+                    model.switchTab(.home)
                 } label: {
                     HStack {
                         Text("Go to Home").font(.headline)

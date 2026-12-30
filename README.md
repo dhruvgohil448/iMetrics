@@ -4,13 +4,18 @@ Native, local-first iPhone pre-purchase inspection app in development. **No vali
 
 Open `iMetrics.xcodeproj`, choose the iMetrics scheme and an iOS 17+ destination. Use Product → Test for XCTest. Review signing before installing on an authorized phone.
 
-- Debug on iPhone includes a [development inspection pilot](M1-Pilot.md). Home offers Quick and Full plans. Inspect includes consent, device details, safety preflight, up to 26 guided checks depending on model and plan, six display colors, touch capture, pause, retry and resume. Archive from Home to browse, search and review partial snapshots in Reports. PDF previews are marked development-only. Touch coverage always remains unverified. Simulator input is for UI development only.
-- After owner permission and safety preflight, **Device checks** shows eight tiles. Guided checks, Camera, Motion sensors, Biometric check, Display colors, Battery & device, Touch and Mic & speaker have separate entry points. The larger catalog includes planned items. A tile does not imply a verified hardware result.
-- In Debug on a physical phone, choose **Camera** to compare near and far rear photos or review a front photo. Choose **Mic & speaker** to record a short phrase and listen back. Only buyer responses and timing enter the inspection. Both tools discard media on exit.
+- Debug on iPhone includes a [development inspection pilot](M1-Pilot.md). Home offers Quick and Full plans. Inspect includes consent, device details, safety preflight, up to 34 guided checks depending on model, plan and second phone availability, six display colors, touch capture, pause, retry and resume. Archive from Home to browse, search and review partial snapshots in Reports. PDF previews are marked development-only. Touch coverage always remains unverified. Simulator input is for UI development only.
+- After permission and safety preflight, Buying starts with the listing, ownership evidence and front glass. My phone starts with the front, back and frame. Try touch next or open **All checks** for nine tools. Guided checks, Camera, Motion sensors, Biometric check, Display colors, Battery & device, Touch, Mic & speaker and Connectivity have separate entry points. The larger catalog includes planned items. A tile does not imply a verified hardware result.
+- [Inspection journey](Docs/InspectionJourney.md) covers switching tabs, returning from Settings and resuming after interruptions. Setup drafts last until the app closes or the draft is discarded. Completed safety preflight creates a saved inspection.
+- **Connectivity** shows Wi-Fi and cellular route observations on a physical iPhone. Select Trusted Wi-Fi during setup for the Wi-Fi check. Internet requests are optional and disabled without a configured test server. A route or response does not establish hardware health.
+- In Debug on a physical phone, choose **Camera** to compare near and far rear photos or review a front photo. Choose Ultra Wide when available. Full also offers physical Telephoto on supported phones. Choose **Mic & speaker** to record a short phrase and listen back, or select Speaker to play three low-level tones without microphone access. Only buyer responses and timing enter the inspection. Both tools discard media on exit.
+- For earpiece, proximity, call and SMS guidance, select a second phone in Device & purchase details. Full also includes speakerphone. Place calls manually with consent. iMetrics never initiates or records calls.
 - Choose **Start guided checks** to see one question at a time. Pause at any point. Home shows the next question after a restart. Use **Guided checks → Skipped** to revisit a skip. Response counts include skips and are separate from evaluated hardware coverage.
-- Replay the first-run tour from Settings → Welcome tour. After safety preflight, use Motion sensors for a five-second reading or Read device status for a battery, thermal and haptic capability snapshot. These development tools require physical hardware and never mark a check passed.
+- Open the optional tour from Settings → Welcome tour. After safety preflight, use Motion sensors for a five-second reading or Read device status for a battery, thermal and haptic capability snapshot. These development tools require physical hardware and never mark a check passed.
+- On an iPhone in Debug, open **Battery & device** to request two haptic taps or watch for wired charging. Select a cable and charger during setup. Start unplugged and off wireless power, then connect within 30 seconds. A positive buyer observation stays unverified.
 - Biometric check lets the owner check Face ID or Touch ID availability and explicitly start a biometric-only challenge. The result stays in the preview and cannot confirm ownership or buyer enrollment.
 - Release keeps inspections unavailable pending validation. iPad opens read-only PDFs from Files and has no diagnostic entry point.
+- In eligible buying sessions, open **Handover guide** near the bottom of Inspect. The final PDF page is a blank manual worksheet for the buyer to keep outside the phone. The app cannot erase a device, establish continuity across a reset or mark handover as verified.
 - On a physical iPhone in Debug, open Preview development PDF and review the copy before saving to Files with permission. The PDF omits the private name, asking price and buyer-entered device details. The document remains unsigned and development-only. Simulator previews cannot be exported through this flow.
 - On iPad, use Open PDF (⌘O) and Close PDF (⌘W). The viewer keeps up to five documents open in memory and accepts unlocked PDFs up to 10 MB and 100 pages. The original stays in Files.
 - App icons use the four-bar mark from BrandHeader. Regenerate all appearances on macOS with `swift Tools/RenderIcons.swift`.
@@ -22,9 +27,17 @@ Read the [SRS](iMetrics_Software_Requirements_Specification.md) and [initial rep
 
 The development pilot uses original line illustrations and a pastel layout inspired by [Bogdan Nikitin’s mobile design for Nixtio](https://dribbble.com/shots/24175254-Mental-Health-Mobile-App). The dots show evaluated checks in the selected scope. A filled dot can represent a warning, failure or pass.
 
+| First buyer question | Touch after a skipped question |
+|---|---|
+| ![Compare the listing](Docs/Preview/FirstQuestion.png) | ![Touch instructions and skip count](Docs/Preview/TouchIntro.png) |
+
+| Duo landscape · Resume an inspection | Duo landscape · Choose a check |
+|---|---|
+| ![Active plan and coverage](Docs/Preview/DuoLandscapeLeftActiveHome.png) | ![Scrollable checks above the dock](Docs/Preview/DuoLandscapeGrid.png) |
+
 | Welcome | Safety details after scrolling |
 |---|---|
-| ![First launch](Docs/Preview/Welcome.png) | ![Final controls above dock](Docs/Preview/StopScrolled.png) |
+| ![Optional tour](Docs/Preview/Welcome.png) | ![Final controls above dock](Docs/Preview/StopScrolled.png) |
 
 | Home | Permission | Safety | Stopped | Dark mode |
 |---|---|---|---|---|

@@ -51,7 +51,7 @@ private final class CameraRunner: ObservableObject {
                 guard !Task.isCancelled, self?.token == id else { return }
                 self?.reset("Camera timed out. Try again when ready.")
             }
-            camera.start(front: step == .front) { [weak self] event in
+            camera.start(step: step) { [weak self] event in
                 Task { @MainActor in
                     guard let self, self.token == id else { return }
                     switch event {
@@ -83,6 +83,7 @@ private final class CameraRunner: ObservableObject {
 
 struct CameraCheck: View {
     @ObservedObject var model: PilotModel
+    @State private var choices: [CameraStep] = [.near, .front]
     @StateObject private var runner = CameraRunner()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -95,18 +96,26 @@ struct CameraCheck: View {
                         InstrumentRow(title: "Camera requires a physical iPhone", symbol: "camera",
                                       detail: "No photo captured. Rear and front cameras remain unverified.").panel()
                     } else {
-                        Picker("Camera", selection: Binding(get: { runner.step == .front }, set: { front in
+                        Picker("Lens", selection: Binding(get: {
+                            runner.step == .far ? CameraStep.near : runner.step
+                        }, set: { step in
                             runner.reset()
-                            runner.step = front ? .front : .near
+                            runner.step = step
                         })) {
-                            Text("Rear").tag(false)
-                            Text("Front").tag(true)
-                        }.pickerStyle(.segmented).disabled(runner.requesting)
+                            ForEach(choices, id: \.self) { step in
+                                Text(step == .near ? "Rear" : step.title).tag(step)
+                            }
+                        }.pickerStyle(.menu).disabled(runner.requesting)
+                        .task {
+                            guard let session = model.session else { return }
+                            choices = CameraCapture.choices(scope: session.scope)
+                            runner.step = InstrumentProgress(session).nextLens(in: choices)
+                        }
                         Text(runner.step.title).font(.title2.bold())
                         if let photo = runner.photo {
                             Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 320)
                                 .accessibilityLabel("Temporary camera photo")
-                            Text("Check focus, color and clarity. Only your answer is saved.")
+                            Text(runner.step.review + " Only your answer is saved.")
                             if runner.step == .near {
                                 Button("Looks clear · Continue to far") { runner.reset(); runner.step = .far }
                                     .buttonStyle(.borderedProminent)

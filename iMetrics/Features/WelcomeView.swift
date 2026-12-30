@@ -1,23 +1,6 @@
 #if DEBUG
 import SwiftUI
 
-struct PilotEntry: View {
-    @AppStorage("completedWelcomeV1") private var completed = false
-    @State private var finishedTourTest = false
-
-    var body: some View {
-        let environment = ProcessInfo.processInfo.environment
-        let testing = environment["IMETRICS_UI_TEST"] != nil
-        if testing ? (environment["IMETRICS_TOUR"] == nil || finishedTourTest) : completed {
-            PilotView()
-        } else {
-            WelcomeView {
-                if testing { finishedTourTest = true } else { completed = true }
-            }
-        }
-    }
-}
-
 struct WelcomeView: View {
     let finish: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -41,15 +24,7 @@ struct WelcomeView: View {
             let insets = proxy.safeAreaInsets
             let asymmetric = proxy.hasAsymmetricHorizontalInsets
             let compactLandscape = proxy.size.height > 0 && proxy.size.height < 520 && proxy.size.width > proxy.size.height
-            let tentativeWidth = asymmetric || (!compactLandscape && proxy.size.height > 420)
-                ? proxy.size.width + insets.leading + insets.trailing
-                : proxy.size.width
-            let baseWide = (tentativeWidth >= 600 || (compactLandscape && tentativeWidth >= 540)) && !type.isAccessibilitySize
-            let expanded = proxy.expandsHorizontally(wide: baseWide, compactLandscape: compactLandscape)
-            let fullWidth = expanded ? proxy.size.width + insets.leading + insets.trailing : proxy.size.width
-            let layout = PilotLayout(width: fullWidth, height: proxy.size.height, type: type,
-                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth),
-                                     compactLandscape: compactLandscape)
+            let (layout, expanded) = proxy.pilotLayout(type: type, compactLandscape: compactLandscape)
             let duoOuter = expanded && asymmetric && !compactLandscape && !layout.wide
             let cameraTopLeft = compactLandscape && asymmetric && insets.leading > insets.trailing
 

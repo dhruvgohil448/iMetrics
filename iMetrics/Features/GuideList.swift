@@ -43,7 +43,7 @@ struct GuideList: View {
     var body: some View {
         NavigationStack {
             if let session = model.session {
-                let guides = Guide.selected(for: session)
+                let guides = GuideProgress.questions(for: session)
                 let report = session.snapshot(at: Date())
                 let visible = guides.filter { guide in
                     let last = session.observations.last { $0.attempt.testID == guide.id }
@@ -215,6 +215,11 @@ private struct GuideDetail: View {
                         Text("This records a displayed value only. It cannot establish battery health.").font(.footnote)
                     }.panel()
                 }
+                if let checklist = ReviewChecklist(rawValue: guide.id), let session = model.session {
+                    ReviewChecklistForm(checklist: checklist, identifier: session.model) { summary in
+                        if model.saveObservation(guide.id, answer: summary, guided: sequential), !sequential { dismiss() }
+                    }
+                }
                 VStack(spacing: 4) {
                     ForEach(guide.answers, id: \.label) { answer in
                         Button {
@@ -241,6 +246,34 @@ private struct GuideDetail: View {
         .toolbar {
             Button("Stop for safety") { model.stopBeforeCapture() }.foregroundStyle(.red)
         }
+    }
+}
+
+private struct ReviewChecklistForm: View {
+    let checklist: ReviewChecklist
+    let identifier: String
+    let save: (String) -> Void
+    @State private var selections: [String: ReviewChecklist.Response] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(checklist.fields(for: identifier), id: \.self) { key in
+                LabeledContent(key) {
+                    Picker(key, selection: Binding(
+                        get: { selections[key] ?? .unchecked },
+                        set: { selections[key] = $0 }
+                    )) {
+                        ForEach(ReviewChecklist.Response.allCases, id: \.self) { response in
+                            Text(response.rawValue).tag(response)
+                        }
+                    }.pickerStyle(.menu).frame(minHeight: 44)
+                }
+            }
+            Button("Save observations") {
+                save(checklist.summary(for: identifier, selections: selections))
+            }.buttonStyle(.borderedProminent)
+                .disabled(!selections.values.contains { $0 != .unchecked })
+        }.panel()
     }
 }
 

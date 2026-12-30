@@ -1,6 +1,15 @@
 #if DEBUG
 import Foundation
 
+struct PinchObservation: Codable, Equatable {
+    var peak = 0
+    var releasedPinch = false
+
+    var summary: String {
+        "Peak contacts: \(peak) · " + (releasedPinch ? "Pinch and release observed" : "Pinch and release unconfirmed")
+    }
+}
+
 struct TouchRecord: Codable, Identifiable {
     let id: UUID
     let started: Date
@@ -15,6 +24,7 @@ struct TouchRecord: Codable, Identifiable {
     var appBuild: String?
     var stopSource: Source?
     var screen: InspectionScreen?
+    var pinch: PinchObservation?
 
     var summary: String {
         let status: String
@@ -26,6 +36,7 @@ struct TouchRecord: Codable, Identifiable {
         default: status = cells.count == 112 ? "Grid covered" : "Incomplete grid"
         }
         return (screen?.prefix ?? "") + "\(status) · \(cells.count)/112 cells · Unverified"
+            + (pinch.map { " · " + $0.summary } ?? "")
     }
 
     var attempt: Attempt {
@@ -86,13 +97,20 @@ struct Inspection: Codable, Identifiable {
                                    handoverConfirmed: false, at: date)
     }
 
-    mutating func finish(cells: Set<Int>, reason: BlockReason?, durationMS: Int?, at date: Date, source: Source = .app) {
+    // Hints only. A new attempt must collect every cell again.
+    func retryGaps(for screen: InspectionScreen?) -> Set<Int> {
+        guard let last = records.last(where: { $0.screen == screen && !$0.cells.isEmpty }),
+              last.protocolVersion == 1, !last.unsafe else { return [] }
+        return TouchGrid.cells.subtracting(last.cells)
+    }
+
+    mutating func finish(cells: Set<Int>, reason: BlockReason?, durationMS: Int?, at date: Date, source: Source = .app, pinch: PinchObservation? = nil) {
         guard let start = pending else { return }
         let previous = records.last(where: { $0.screen == pendingScreen })?.id
         records.append(TouchRecord(id: UUID(), started: start, finished: date, durationMS: durationMS,
                                    cells: cells, reason: reason, unsafe: reason == .unavailable,
                                    protocolVersion: 1, retryOf: previous, sessionID: id,
-                                   appBuild: build, stopSource: reason == .unavailable ? source : nil, screen: pendingScreen))
+                                   appBuild: build, stopSource: reason == .unavailable ? source : nil, screen: pendingScreen, pinch: scope == .full ? pinch : nil))
         pendingScreen = nil
         pending = nil
     }

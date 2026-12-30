@@ -9,13 +9,68 @@ final class GuidedTests: XCTestCase {
                    os: "17", build: "2", simulator: true, consent: Consent(version: 1, granted: Date()))
     }
 
+    func testPersonalChecksSkipPurchaseQuestionsAndKeepSkippedEvidence() {
+        for scope in [Scope.quick, .full] {
+            var session = makeSession(scope)
+            session.preflight = Preflight(buying: false)
+            XCTAssertEqual(FirstChecks(session).questions.map(\.id), ["PH-01", "PH-02", "PH-03"])
+            XCTAssertFalse(GuideProgress.questions(for: session).contains { $0.group == .identity })
+            XCTAssertTrue(session.record("PH-01", answer: "Skip for now", at: Date()))
+            XCTAssertEqual(FirstChecks(session).question?.id, "PH-02")
+            XCTAssertEqual(FirstChecks(session).skipped, 1)
+            XCTAssertEqual(session.observations.last?.attempt.outcome, .unverified(.skipped))
+        }
+    }
+
+    @MainActor
+    func testTouchFollowUpRequiresOpeningQuestionsAndYieldsToSafety() {
+        for buying in [true, false] {
+            var session = makeSession()
+            session.preflight = Preflight(buying: buying)
+            for question in FirstChecks(session).questions {
+                XCTAssertTrue(session.record(question.id, answer: "Skip for now", at: Date()))
+            }
+            XCTAssertEqual(PilotModel.resumePage(for: session), .firstChecks)
+            session.pending = Date()
+            session.finish(cells: [], reason: .skipped, durationMS: 0, at: Date())
+            XCTAssertEqual(session.records.last?.attempt.outcome, .unverified(.skipped))
+            XCTAssertEqual(PilotModel.resumePage(for: session), .afterTouch)
+            session.pendingPattern = .white
+            XCTAssertTrue(session.recordPattern(.white, response: .clear, at: Date()))
+            XCTAssertEqual(PilotModel.resumePage(for: session), .overview)
+            session.safetyStop = true
+            XCTAssertEqual(PilotModel.resumePage(for: session), .results)
+        }
+    }
+
+    func testPowerChecksRequireDeviceAndNeverGrantPass() throws {
+        var simulator = makeSession()
+        var session = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+                                 model: "iPhone17,1", os: "18", build: "1", simulator: false,
+                                 consent: Consent(version: 1, granted: Date()))
+        session.deviceDetails = DeviceDetails()
+        XCTAssertFalse(session.record("BT-07", answer: Guide.wired.answers[0].label, at: Date()))
+        session.deviceDetails?.charger = true
+        for guide in [Guide.haptics, Guide.wired, Guide.speaker] {
+            XCTAssertFalse(simulator.record(guide.id, answer: guide.answers[0].label, at: Date()))
+            XCTAssertFalse(Guide.selected(for: session).contains { $0.id == guide.id })
+            for choice in guide.answers {
+                XCTAssertTrue(session.record(guide.id, answer: choice.label, at: Date()))
+                let attempt = try XCTUnwrap(session.observations.last?.attempt)
+                XCTAssertEqual(attempt.source, .buyer)
+                XCTAssertNotEqual(attempt.outcome, .pass)
+            }
+        }
+        try InspectionLibrary(active: session).validate()
+    }
+
     func testCameraReviewCannotGrantHardwarePass() throws {
         var simulator = makeSession()
         XCTAssertFalse(simulator.record("CA-01", answer: "Skip for now", at: Date()))
         var session = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
                                  model: "iPhone17,1", os: "18", build: "1", simulator: false,
                                  consent: Consent(version: 1, granted: Date()))
-        for step in [CameraStep.far, .front] {
+        for step in [CameraStep.far, .front, .ultraWide] {
             let guide = step.guide
             XCTAssertFalse(Guide.selected(for: session).contains { $0.id == guide.id })
             XCTAssertTrue(session.record(guide.id, answer: guide.answers[0].label, at: Date()))
@@ -48,14 +103,66 @@ final class GuidedTests: XCTestCase {
         XCTAssertLessThan(restored.snapshot(at: Date()).tested, progress.recorded)
     }
 
+    func testLensChoicesAndPlanRestrictions() throws {
+        XCTAssertEqual(CameraStep.choices(scope: .quick, ultraWide: true, telephoto: true), [.near, .front, .ultraWide])
+        XCTAssertEqual(CameraStep.choices(scope: .full, ultraWide: false, telephoto: false), [.near, .front])
+        XCTAssertEqual(CameraStep.choices(scope: .full, ultraWide: true, telephoto: true), [.near, .front, .ultraWide, .telephoto])
+        for scope in [Scope.quick, .full] {
+            var session = Inspection(id: UUID(), created: Date(), scope: scope, secondPhone: false,
+                                     model: "iPhone17,1", os: "18", build: "1", simulator: false,
+                                     consent: Consent(version: 1, granted: Date()))
+            XCTAssertFalse(Guide.selected(for: session).contains { ["AU-02", "AU-03", "SN-05", "NW-05"].contains($0.id) })
+            let guide = CameraStep.telephoto.guide
+            XCTAssertEqual(guide.id, "CA-03")
+            XCTAssertEqual(session.record(guide.id, answer: guide.answers[0].label, at: Date()), scope == .full)
+            XCTAssertNotEqual(session.observations.last?.attempt.outcome, .pass)
+            try InspectionLibrary(active: session).validate()
+        }
+    }
+
+    func testButtonReviewMatchesModelAndPreservesConcerns() throws {
+        let se = "iPhone14,6"
+        let modern = "iPhone17,1"
+        XCTAssertEqual(ReviewChecklist.buttons.fields(for: se).last, "Home")
+        XCTAssertFalse(ReviewChecklist.buttons.fields(for: modern).contains("Home"))
+        let summary = ReviewChecklist.buttons.summary(for: se, selections: ["Side": .observed, "Home": .concern])
+        XCTAssertNil(ReviewChecklist.buttons.answer(summary, model: modern))
+        XCTAssertNil(ReviewChecklist.buttons.answer(ReviewChecklist.buttons.summary(for: se, selections: [:]), model: se))
+        var session = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+                                 model: se, os: "18", build: "1", simulator: false,
+                                 consent: Consent(version: 1, granted: Date()))
+        XCTAssertFalse(session.record("CT-01", answer: "All passed", at: Date()))
+        XCTAssertTrue(session.record("CT-01", answer: summary, at: Date()))
+        XCTAssertEqual(session.observations.last?.attempt.finding, .investigate)
+        let retry = ReviewChecklist.buttons.summary(for: se, selections: ["Home": .observed])
+        XCTAssertTrue(session.record("CT-01", answer: retry, at: Date()))
+        XCTAssertEqual(session.observations.last?.attempt.outcome, .unverified(.missingInput))
+        try InspectionLibrary(active: session).validate()
+    }
+
+    func testCallsKeepDirectionsSeparateAndRejectFreeText() throws {
+        var session = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: true,
+                                 model: "iPhone17,1", os: "18", build: "1", simulator: false,
+                                 consent: Consent(version: 1, granted: Date()))
+        let summary = ReviewChecklist.calls.summary(for: session.model,
+            selections: ["Outgoing call": .observed, "Received SMS": .concern])
+        XCTAssertTrue(summary.contains("Incoming call – Not checked"))
+        XCTAssertTrue(summary.contains("Sent SMS – Not checked"))
+        XCTAssertFalse(session.record("NW-05", answer: summary + " 12345", at: Date()))
+        XCTAssertFalse(session.record("CT-01", answer: summary, at: Date()))
+        XCTAssertTrue(session.record("NW-05", answer: summary, at: Date()))
+        XCTAssertEqual(session.observations.last?.attempt.outcome, .warning)
+        try InspectionLibrary(active: session).validate()
+    }
+
     func testEveryGuideIsScopedAndCannotWriteAutomaticResults() throws {
-        let full = Inspection(id: UUID(), created: Date(), scope: .full, secondPhone: false,
+        let full = Inspection(id: UUID(), created: Date(), scope: .full, secondPhone: true,
                               model: "iPhone17,1", os: "18", build: "1", simulator: false,
                               consent: Consent(version: 1, granted: Date()))
-        let quick = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+        let quick = Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: true,
                                model: "iPhone17,1", os: "18", build: "1", simulator: false)
-        XCTAssertEqual(Guide.all.count, 26)
-        XCTAssertEqual(Set(Guide.all.map(\.id)).count, 26)
+        XCTAssertEqual(Guide.all.count, 34)
+        XCTAssertEqual(Set(Guide.all.map(\.id)).count, 34)
         for guide in Guide.all {
             let definition = try XCTUnwrap(Catalog.all.first { $0.id == guide.id })
             XCTAssertNotEqual(definition.mode, .automated)

@@ -77,10 +77,14 @@ extension GeometryProxy {
         abs(safeAreaInsets.leading - safeAreaInsets.trailing) > 1
     }
 
-    /// True whenever expanding content horizontally into the side safe area avoids a blank column
-    /// without covering a symmetric compact-landscape Dynamic Island cutout.
-    func expandsHorizontally(wide: Bool, compactLandscape: Bool) -> Bool {
-        hasAsymmetricHorizontalInsets || (!compactLandscape && size.height > 420 && wide)
+    func pilotLayout(type: DynamicTypeSize, compactLandscape: Bool) -> (PilotLayout, Bool) {
+        let edgeWidth = size.width + safeAreaInsets.leading + safeAreaInsets.trailing
+        let expanded = hasAsymmetricHorizontalInsets || (!compactLandscape && size.height > 420 &&
+            !type.isAccessibilitySize && edgeWidth >= 600)
+        let width = expanded ? edgeWidth : size.width
+        return (PilotLayout(width: width, height: size.height, type: type,
+                            divisionGap: centerDivisionGap(fullWidth: width),
+                            compactLandscape: compactLandscape), expanded)
     }
 
     /// Returns a gap width to keep 2-column content clear of an active vertical hinge division (iOS 27.1+).
@@ -109,16 +113,7 @@ struct PilotPage<Content: View>: View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let asymmetric = proxy.hasAsymmetricHorizontalInsets
-            let tentativeFullWidth = asymmetric || (!compactLandscape && proxy.size.height > 420)
-                ? proxy.size.width + insets.leading + insets.trailing
-                : proxy.size.width
-            let baseLayout = PilotLayout(width: tentativeFullWidth, height: proxy.size.height,
-                                         type: type, compactLandscape: compactLandscape)
-            let expanded = proxy.expandsHorizontally(wide: baseLayout.wide, compactLandscape: compactLandscape)
-            let fullWidth = expanded ? proxy.size.width + insets.leading + insets.trailing : proxy.size.width
-            let layout = PilotLayout(width: fullWidth, height: proxy.size.height, type: type,
-                                     divisionGap: proxy.centerDivisionGap(fullWidth: fullWidth),
-                                     compactLandscape: compactLandscape)
+            let (layout, expanded) = proxy.pilotLayout(type: type, compactLandscape: compactLandscape)
             // On the iPhone Duo outer portrait screen, the vertical status cluster occupies y ≈ 87..141 pt
             // inside the trailing safe area. Extending the peach header past it lets every row
             // below use the full width symmetrically with zero overlap or blank side strip.
@@ -192,32 +187,28 @@ struct PilotPage<Content: View>: View {
 }
 
 extension View {
-    /// Attaches the floating Liquid Glass tab dock so scrolling content passes beneath it
-    /// with a soft blurred edge instead of stopping above a dead bottom strip.
+    /// Short windows reserve the dock height to keep controls out of its hit area.
     /// Keeps the dock centered across the full width on iPhone Duo (where corner cameras sit far from
     /// center) and respects horizontal safe areas on symmetric compact-landscape iPhones.
     @ViewBuilder
-    func floatingPilotDock<Dock: View>(fullWidth: Bool = true, compactLandscape: Bool = false,
+    func floatingPilotDock<Dock: View>(fullWidth: Bool = true, compactLandscape: Bool = false, reserveSpace: Bool,
                                        @ViewBuilder content: () -> Dock) -> some View {
         let edges: Edge.Set = fullWidth ? .horizontal : []
-        if #available(iOS 26.0, *) {
-            self
-                .scrollEdgeEffectStyle(.soft, for: .bottom)
-                .safeAreaBar(edge: .bottom, alignment: .center, spacing: 0) {
-                    content()
-                        .padding(.top, compactLandscape ? 4 : 6)
-                        .padding(.bottom, compactLandscape ? 2 : 4)
-                        .frame(maxWidth: .infinity)
-                        .ignoresSafeArea(.container, edges: edges)
-                }
-        } else {
-            self.safeAreaInset(edge: .bottom, spacing: 0) {
-                content()
-                    .padding(.top, compactLandscape ? 4 : 6)
-                    .padding(.bottom, compactLandscape ? 2 : 4)
-                    .frame(maxWidth: .infinity)
-                    .ignoresSafeArea(.container, edges: edges)
+        let dock = content()
+            .padding(.top, compactLandscape ? 4 : 6)
+            .padding(.bottom, compactLandscape ? 2 : 4)
+            .frame(maxWidth: .infinity)
+            .ignoresSafeArea(.container, edges: edges)
+        if reserveSpace {
+            VStack(spacing: 0) {
+                self.frame(maxHeight: .infinity)
+                dock.fixedSize(horizontal: false, vertical: true)
             }
+        } else if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .bottom)
+                .safeAreaBar(edge: .bottom, alignment: .center, spacing: 0) { dock }
+        } else {
+            self.safeAreaInset(edge: .bottom, spacing: 0) { dock }
         }
     }
 

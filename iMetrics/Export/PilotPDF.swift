@@ -89,6 +89,23 @@ struct PilotPDF: Identifiable {
             }
             row("Outside selected scope", bold: true)
             row(report.omitted.joined(separator: ", "))
+            if Handover.available(for: session, report: report) {
+                y = bounds.height
+                row("Handover worksheet", bold: true)
+                row("Blank manual record · Separate from inspection results · All items unverified")
+                row("Report \(report.id) · Confirm device identity independently.")
+                row("Keep this copy outside the inspected phone. Resolve concerns before payment. Never write passwords or private identifiers here.")
+                func section(_ title: String, _ steps: [Handover.Step]) {
+                    row(title, bold: true)
+                    for step in steps {
+                        row(step.id + "   " + step.title + "    [  ] Observed    [  ] Concern    [  ] Unverified")
+                        row(step.instruction)
+                    }
+                }
+                section("Before reset", Handover.before)
+                section("After reset · separate record", Handover.after)
+                row("Observation date ___________________    Leave any uncertain item unverified.")
+            }
         }
     }
 }

@@ -28,7 +28,16 @@ struct MotionPanel: View {
                                 LabeledContent("Samples", value: String(trace.count))
                                 LabeledContent("Measured rate", value: String(format: "%.1f Hz", trace.rate))
                                 LabeledContent("Peak change", value: String(format: "%.2f ", trace.peakChange) + (kind == .rotation ? "rad/s" : "g"))
-                                if !reader.running { Text(reader.prompt).font(.headline) }
+                                if !reader.running {
+                                    if trace.count > 0 {
+                                        let unit = kind == .rotation ? "rad/s" : "g"
+                                        Text("Peak change by axis (\(unit))").font(.subheadline.bold())
+                                        Text(String(format: "X %.2f   Y %.2f   Z %.2f", trace.axisChange.x,
+                                                    trace.axisChange.y, trace.axisChange.z))
+                                        LabeledContent("Sustained motion", value: String(format: "%.2f s", trace.longestMovement))
+                                    }
+                                    Text(reader.prompt).font(.headline)
+                                }
                             }.monospacedDigit().panel()
                         }
                         Button(reader.running ? "Cancel measurement" : "Start measurement") {

@@ -44,6 +44,20 @@ struct Guide: Identifiable {
         ]
     }
 
+    func response(to label: String, model: String) -> Answer? {
+        if let choice = answers.first(where: { $0.label == label }) { return choice }
+        return ReviewChecklist(rawValue: id)?.answer(label, model: model)
+    }
+
+    static let haptics = Guide("CT-04", .controls, .buyer, "Hold the phone and feel for two taps.", [
+        Answer("Felt two taps without rattling", .unverified(.missingInput)),
+        Answer("No vibration or unusual rattling", .warning, .investigate)
+    ])
+
+    static let wired = Guide("BT-07", .battery, .buyer, "Connect a known-good cable and charger with wireless power removed.", [
+        Answer("Connected cable and saw charging or full", .unverified(.missingInput))
+    ])
+
     static let all: [Guide] = {
         let compare: [Answer] = [
             Answer("All details match", .pass),
@@ -113,11 +127,24 @@ struct Guide: Identifiable {
                 Answer("Unknown part", .warning, .investigate), Answer("Unable to verify", .warning, .investigate),
                 Answer("Finish Repair", .warning, .investigate)
             ]),
+            Guide("DS-02", .controls, .buyer, "Open Display colors and inspect gray and white. Look for keyboard or status bar ghosts, flicker and uneven tint. Return here to record what you saw.", [
+                Answer("No visible ghosting or uneven tint", .unverified(.missingInput)),
+                Answer("Ghosting, flicker or uneven tint", .warning, .investigate)
+            ]),
+            Guide("DS-03", .controls, .buyer, "With permission, open Control Center and note the brightness. Move from low to moderately bright, then restore the original level. Watch for flicker or sudden jumps.", [
+                Answer("Brightness changed smoothly and was restored", .unverified(.missingInput)),
+                Answer("Flicker, jumps or no response", .warning, .investigate)
+            ]),
+            Guide("DS-08", .controls, .buyer, "In Touch, trace across, down and diagonally. Try repeated taps. Scroll the inspection plan and type a few test letters in search, then clear them. Look for extra or missing touches.", [
+                Answer("Dragging, taps, scrolling and typing felt consistent", .unverified(.missingInput)),
+                Answer("Unexpected touches or repeated dropouts", .warning, .investigate)
+            ]),
             Guide("DS-04", .controls, .settings, "With permission, open Settings → Display & Brightness. Note the original True Tone setting, toggle it, observe the screen and restore it. A missing control deserves review. Its presence cannot prove originality.", [
                 Answer("Change observed and setting restored", .unverified(.unavailable)),
                 Answer("No clear change", .unverified(.missingInput)),
                 Answer("Setting missing", .warning, .investigate)
             ]),
+            Guide("CT-01", .controls, .buyer, "Ask the owner to lock and wake the phone, then unlock it privately. Try each volume button and restore the volume. Test Home if present. Press one button at a time.", []),
             Guide("CT-02", .controls, .buyer, "With permission, note the original state. For a Ring/Silent switch, toggle it and restore it. For an Action button, ask the owner to demonstrate a safe configured action. Skip if the action is unknown or sensitive.", [
                 Answer("Expected response observed", .unverified(.unavailable)),
                 Answer("No clear response", .unverified(.missingInput)),
@@ -128,9 +155,24 @@ struct Guide: Identifiable {
                 Answer("Could not complete every action", .unverified(.missingInput)),
                 Answer("Inconsistent behavior", .warning, .investigate)
             ]),
+            Guide("AU-02", .system, .buyer, "With permission, call a consenting second phone. Use the earpiece at normal volume, with Bluetooth and speakerphone off. Check that both people understand each other. Do not record the call.", [
+                Answer("Both people heard clear speech", .unverified(.missingInput)),
+                Answer("Unclear or missing speech", .warning, .investigate)
+            ]),
+            Guide("SN-05", .system, .buyer, "During a consenting earpiece call, cover the top sensor, then uncover it. Watch for the screen to turn off and back on. Do not record the call.", [
+                Answer("Screen turned off and back on", .unverified(.missingInput)),
+                Answer("Screen repeatedly failed to respond", .warning, .investigate)
+            ]),
+            Guide("AU-03", .system, .buyer, "During a consenting call in a private place, switch to speakerphone. Check speech in both directions, then switch back. Do not record the call.", [
+                Answer("Clear both ways on a cellular call", .unverified(.missingInput)),
+                Answer("Clear both ways on a Wi-Fi call", .unverified(.missingInput)),
+                Answer("Unclear speech on a cellular call", .warning, .investigate),
+                Answer("Unclear speech on a Wi-Fi call", .warning, .investigate)
+            ]),
             Guide("NW-04", .system, .buyer, "Confirm the regional model and SIM or eSIM support with your carrier. Do not activate a paid plan.", [
                 Answer("Carrier confirmed compatibility", .pass), Answer("Incompatible or uncertain", .warning, .investigate)
             ]),
+            Guide("NW-05", .system, .buyer, "With both owners’ permission, use a second phone to call each way and exchange a harmless test SMS each way. Charges may apply. Leave SMS unchecked if you used iMessage, RCS or an unknown service. Return here to record outcomes only.", []),
             Guide("ST-05", .system, .buyer, "The owner can check Analytics Data in Privacy & Security for repeated recent panic-full entries. Do not copy logs. Missing entries after reset are inconclusive.", [
                 Answer("Repeated recent entries", .warning, .investigate), Answer("No clear evidence", .unverified(.missingInput))
             ])
@@ -138,10 +180,14 @@ struct Guide: Identifiable {
     }()
 
     static func selected(for session: Inspection) -> [Guide] {
-        let ids = Set(session.plan.selected)
+        let plan = session.plan
+        let ids = Set(plan.selected)
         let profile = Registry.profile(for: session.model)
         return all.filter { guide in
-            guard ids.contains(guide.id) else { return false }
+            guard ids.contains(guide.id), plan.missing[guide.id] == nil else { return false }
+            if ["AU-02", "AU-03", "SN-05", "NW-05"].contains(guide.id) {
+                return session.secondPhone && !session.simulator
+            }
             guard guide.group == .controls else { return true }
             guard !session.simulator, let profile,
                   let major = Int(session.os.split(separator: ".").first ?? ""), major >= profile.minimumOS else { return false }
@@ -190,7 +236,7 @@ extension Inspection {
             // Reading a number verifies only that the Settings value was observed.
             response = Guide.Answer("Value observed", .pass)
         } else {
-            guard let choice = guide.answers.first(where: { $0.label == answer }) else { return false }
+            guard let answer, let choice = guide.response(to: answer, model: model) else { return false }
             response = choice
         }
         let attempt = Attempt(id: UUID(), testID: id, observedAt: date, source: guide.source,

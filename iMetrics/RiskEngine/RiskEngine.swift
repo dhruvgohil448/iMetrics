@@ -91,7 +91,17 @@ enum RiskEngine {
                 concerns.append(Concern(testID: id, verdict: verdict, reason: reason,
                                         nextAction: action, sources: history.map(\.source)))
             }
-            let valid = history.filter { accepts($0.source, for: test) }
+            let valid = history.filter { attempt in
+                if accepts(attempt.source, for: test) { return true }
+                // A route reading cannot verify cellular transfer. Buyer call notes
+                // cannot establish external success, but preserve skips and concerns.
+                if id == "NW-03", attempt.source == .app, case .unverified = attempt.outcome { return true }
+                if ["AU-02", "AU-03", "NW-05"].contains(id), attempt.source == .buyer {
+                    if case .unverified = attempt.outcome { return true }
+                    return attempt.outcome == .warning && attempt.finding == .investigate
+                }
+                return false
+            }
             if history.contains(where: { $0.finding == .unsafe }) ||
                 (["PH-09", "BT-11"].contains(id) && history.contains { $0.outcome == .fail }) {
                 flag(.stop, "Unsafe condition suspected", "Stop testing and charging. Seek service.")

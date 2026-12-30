@@ -11,18 +11,45 @@ final class iMetricsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testUnavailableInspection() throws {
+    func testAccountFreeEntry() throws {
         // UI tests must launch the application that they test.
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launch()
 
         #if DEBUG
-        XCTAssertTrue(app.staticTexts["Inspect this iPhone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Check before you buy"].waitForExistence(timeout: 5))
         #else
-        XCTAssertTrue(app.staticTexts["Inspections unavailable"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Before purchase"].waitForExistence(timeout: 5))
         #endif
         XCTAssertFalse(app.buttons["Start Test"].exists)
+    }
+
+    func testManualChecklistSafetyStop() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        func select(_ name: String) {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), name)
+            button.tap()
+        }
+        #if DEBUG
+        select("Settings")
+        select("Manual buyer checklist")
+        #endif
+        select("Before purchase")
+        select("I have permission and see no danger")
+        select("Observed")
+        select("Stop for safety")
+        XCTAssertTrue(app.staticTexts["Stop testing"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Observed"].exists)
+        XCTAssertTrue(app.buttons["Share checklist"].exists)
+        select("Clear and finish")
+        select("Delete notes")
+        select("After reset")
+        select("I have permission and see no danger")
+        XCTAssertTrue(app.staticTexts["Online activation"].waitForExistence(timeout: 6))
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -39,7 +66,7 @@ final class iMetricsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launch()
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         tap("I have permission", app)
         return app
     }
@@ -48,6 +75,90 @@ final class iMetricsUITests: XCTestCase {
         let button = app.buttons[title]
         XCTAssertTrue(button.waitForExistence(timeout: 6), title)
         button.tap()
+    }
+
+    func testFirstChecksResumeAndReachTouch() {
+        let app = startPilot()
+        tap("No danger observed", app)
+        XCTAssertTrue(app.staticTexts["Is this the phone advertised?"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Camera"].exists)
+        capture("FirstQuestion", app)
+        tap("All details match", app)
+        XCTAssertTrue(app.staticTexts["Can the seller show proof of ownership?"].waitForExistence(timeout: 6))
+        tap("Pause", app)
+        app.terminate()
+        app.launch()
+        tap("Resume inspection", app)
+        XCTAssertTrue(app.staticTexts["Can the seller show proof of ownership?"].waitForExistence(timeout: 6))
+        tap("Skip for now", app)
+        XCTAssertTrue(app.staticTexts["How does the screen look?"].waitForExistence(timeout: 6))
+        tap("No visible issue", app)
+        XCTAssertTrue(app.buttons["Start touch check"].waitForExistence(timeout: 6))
+        capture("TouchIntro", app)
+        tap("Start touch check", app)
+        if duo { tap("Outer display", app) }
+        tap("Pause", app)
+        XCTAssertTrue(app.staticTexts["Touch attempt saved"].waitForExistence(timeout: 6))
+        capture("TouchFollowUp", app)
+        tap("Pause", app)
+        tap("Resume inspection", app)
+        openScreenCheck("Check display colors", app)
+        XCTAssertTrue(app.buttons["Show white"].waitForExistence(timeout: 6))
+    }
+
+    func testPersonalInspectionReturnsFromTools() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        tap("Start quick inspection", app)
+        tap("My phone", app)
+        tap("I agree to start", app)
+        tap("No danger observed", app)
+        tap("All checks", app)
+        tap("Back to first checks", app)
+        XCTAssertTrue(app.staticTexts["How does the screen look?"].waitForExistence(timeout: 6))
+        tap("Skip for now", app)
+        XCTAssertTrue(app.staticTexts["Is the back glass intact?"].waitForExistence(timeout: 6))
+    }
+
+    func testFirstCheckMismatchOpensReview() {
+        let app = startPilot()
+        tap("No danger observed", app)
+        tap("Mismatch", app)
+        XCTAssertTrue(app.staticTexts["Follow-up needed"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["Can the seller show proof of ownership?"].exists)
+    }
+
+    func testSetupSurvivesTabSwitches() {
+        let app = startPilot()
+        tap("Reports", app)
+        tap("Go to Home", app)
+        tap("Continue setup", app)
+        XCTAssertTrue(app.buttons["No danger observed"].waitForExistence(timeout: 6))
+        tap("Home", app)
+        tap("Full inspection", app)
+        XCTAssertTrue(app.buttons["I have permission"].waitForExistence(timeout: 6))
+        tap("I have permission", app)
+        tap("Home", app)
+        tap("Inspect", app)
+        tap("No danger observed", app)
+        tap("All checks", app)
+        XCTAssertTrue(app.buttons["Guided checks"].waitForExistence(timeout: 6))
+    }
+
+    func testConnectivityPreviewDoesNotProbeSimulator() {
+        let app = startPilot()
+        tap("No danger observed", app)
+        tap("All checks", app)
+        let tile = app.buttons["Connectivity"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 6))
+        if !tile.isHittable { app.swipeUp() }
+        tap("Connectivity", app)
+        XCTAssertTrue(app.staticTexts["Network checks require a physical iPhone."].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Check internet access"].exists)
+        XCTAssertFalse(app.buttons["Save observation"].exists)
+        tap("Done", app)
+        XCTAssertTrue(app.buttons["Connectivity"].waitForExistence(timeout: 6))
     }
 
     func testPrivacyBeforeInspection() {
@@ -64,6 +175,7 @@ final class iMetricsUITests: XCTestCase {
     func testCheckGridAndCamera() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 6))
         for title in ["Camera", "Guided checks", "Motion sensors", "Biometric check", "Battery & device", "Display colors"] {
             XCTAssertTrue(app.buttons[title].isHittable, title)
@@ -81,24 +193,36 @@ final class iMetricsUITests: XCTestCase {
         tap("Mic & speaker", app)
         XCTAssertTrue(app.staticTexts["Audio checks require a physical iPhone"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Record"].exists)
+        XCTAssertFalse(app.buttons["Play three tones"].exists)
         tap("Done", app)
         tap("Battery & device", app)
         XCTAssertTrue(app.navigationBars["Battery & device"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Haptics and charging checks require a physical iPhone."].exists)
+        XCTAssertFalse(app.buttons["Play two taps"].exists)
+        XCTAssertFalse(app.buttons["Watch for charging"].exists)
     }
 
     func testWelcomeAndMotion() {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
-        app.launchEnvironment["IMETRICS_TOUR"] = "1"
         app.launch()
+        XCTAssertTrue(app.buttons["Safety guide"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Safety guide"].isHittable)
+        capture("Home", app)
+        tap("Safety guide", app)
+        XCTAssertTrue(app.staticTexts["Check first"].waitForExistence(timeout: 6))
+        tap("Done", app)
+        tap("Settings", app)
+        tap("Welcome tour", app)
         XCTAssertTrue(app.staticTexts["Welcome to iMetrics"].waitForExistence(timeout: 5))
         capture("Welcome", app)
         tap("Continue", app)
         tap("Continue", app)
         tap("Get started", app)
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         tap("I have permission", app)
         tap("No danger observed", app)
+        tap("All checks", app)
         tap("Motion sensors", app)
         XCTAssertTrue(app.staticTexts["Sensor unavailable on this device"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Start measurement"].exists)
@@ -108,6 +232,7 @@ final class iMetricsUITests: XCTestCase {
     func testBiometryPreview() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         XCTAssertTrue(app.buttons["Motion sensors"].waitForExistence(timeout: 6))
         tap("Biometric check", app)
         tap("Check availability", app)
@@ -122,6 +247,7 @@ final class iMetricsUITests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4")
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         tap("Display colors", app)
         tap("Outer display", app)
         tap("Show gray", app)
@@ -142,6 +268,21 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Inner (user selected) · Interrupted")).firstMatch.waitForExistence(timeout: 6))
     }
 
+    func testLandscapeAccessibilityEntry() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        let entries = app.buttons.matching(identifier: "Start quick inspection")
+        XCTAssertTrue(entries.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(entries.count, 1)
+        capture("AccessibleLandscapeHome", app)
+        entries.firstMatch.tap()
+        XCTAssertTrue(app.buttons["I have permission"].waitForExistence(timeout: 8))
+    }
+
     func testDuoLandscapeActiveHome() throws {
         try XCTSkipUnless(duo)
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -149,10 +290,10 @@ final class iMetricsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launch()
-        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
         sleep(1)
         capture("DuoLandscapeDashboard", app)
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         let permission = app.buttons["I have permission"]
         XCTAssertTrue(permission.waitForExistence(timeout: 6))
         sleep(1)
@@ -163,6 +304,7 @@ final class iMetricsUITests: XCTestCase {
         sleep(1)
         capture("DuoLandscapeSafety", app)
         tap("No danger observed", app)
+        tap("All checks", app)
         XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 6))
         sleep(1)
         capture("DuoLandscapeGrid", app)
@@ -186,6 +328,7 @@ final class iMetricsUITests: XCTestCase {
     func testInterruptedColor() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         openScreenCheck("Display colors", app)
         tap("Show gray", app)
         XCTAssertTrue(app.descendants(matching: .any)["Close gray pattern"].firstMatch.waitForExistence(timeout: 6))
@@ -201,6 +344,7 @@ final class iMetricsUITests: XCTestCase {
     func testColorReview() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         openScreenCheck("Display colors", app)
         XCTAssertTrue(app.buttons["Show white"].waitForExistence(timeout: 6))
         capture("Display", app)
@@ -231,20 +375,21 @@ final class iMetricsUITests: XCTestCase {
         capture("DeviceProfile", app)
         XCTAssertEqual(biometrics.value as? String, "Face ID")
         tap("Done", app)
-        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
     }
 
     func testPlanAndDeviceDetails() {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launch()
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         tap("Device & purchase details", app)
         XCTAssertTrue(app.navigationBars["Device details"].waitForExistence(timeout: 6))
         capture("Device", app)
         tap("Done", app)
         tap("I have permission", app)
         tap("No danger observed", app)
+        tap("All checks", app)
         XCTAssertTrue(app.buttons["Guided checks"].waitForExistence(timeout: 6))
         XCTAssertLessThan(app.buttons["Stop for safety"].frame.maxY, app.buttons["Inspect"].frame.minY)
         capture("Overview", app)
@@ -259,6 +404,7 @@ final class iMetricsUITests: XCTestCase {
     func testWalkthroughResume() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         tap("Start guided checks", app)
         XCTAssertTrue(app.staticTexts["Model / OS"].waitForExistence(timeout: 6))
         capture("Walkthrough", app)
@@ -286,6 +432,7 @@ final class iMetricsUITests: XCTestCase {
     func testGuidedObservation() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         tap("Guided checks", app)
         XCTAssertTrue(app.navigationBars["Guided checks"].waitForExistence(timeout: 6))
         capture("Guides", app)
@@ -315,12 +462,13 @@ final class iMetricsUITests: XCTestCase {
         capture("InspectionSetup", app)
         permission.tap()
         tap("No danger observed", app)
+        tap("All checks", app)
         XCTAssertTrue(app.buttons["Camera"].waitForExistence(timeout: 10))
         capture("InspectionGrid", app)
         tap("Home", app)
         tap("Archive inspection", app)
         tap("Archive and finish", app)
-        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 10))
         tap("Reports", app)
         let report = app.staticTexts["Quick inspection"]
         XCTAssertTrue(report.waitForExistence(timeout: 10))
@@ -333,18 +481,19 @@ final class iMetricsUITests: XCTestCase {
     func testArchivePilot() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         openScreenCheck("Skip touch check", app)
         XCTAssertTrue(app.staticTexts["Pause before payment"].waitForExistence(timeout: 6))
         app.buttons["Home"].tap()
         tap("Archive inspection", app)
         tap("Archive and finish", app)
-        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
         app.buttons["Reports"].tap()
         XCTAssertTrue(app.staticTexts["Quick inspection"].waitForExistence(timeout: 6))
     }
 
     private func capture(_ name: String, _ app: XCUIApplication) {
-        let image = XCTAttachment(screenshot: app.screenshot())
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         image.name = name
         image.lifetime = .keepAlways
         add(image)
@@ -355,7 +504,7 @@ final class iMetricsUITests: XCTestCase {
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launchEnvironment["IMETRICS_DARK_TEST"] = "1"
         app.launch()
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         tap("I have permission", app)
         tap("Stop for safety", app)
         XCTAssertTrue(app.staticTexts["Stop testing"].waitForExistence(timeout: 6))
@@ -366,9 +515,9 @@ final class iMetricsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
         app.launch()
-        XCTAssertTrue(app.buttons["New inspection"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
         capture("Home", app)
-        tap("New inspection", app)
+        tap("Start quick inspection", app)
         capture("Setup", app)
         tap("I have permission", app)
         capture("Safety", app)
@@ -383,9 +532,27 @@ final class iMetricsUITests: XCTestCase {
         capture("StopScrolled", app)
     }
 
+    func testHandoverPreviewReturnsToInspection() {
+        let app = startPilot()
+        tap("No danger observed", app)
+        tap("All checks", app)
+        XCTAssertTrue(app.buttons["Guided checks"].waitForExistence(timeout: 6))
+        app.swipeUp()
+        tap("Handover guide", app)
+        XCTAssertTrue(app.staticTexts["Before reset"].waitForExistence(timeout: 6))
+        tap("Preview report and worksheet", app)
+        XCTAssertTrue(app.staticTexts["Simulator · Preview only"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Save development PDF"].exists)
+        tap("Done", app)
+        XCTAssertTrue(app.navigationBars["Handover guide"].waitForExistence(timeout: 6))
+        tap("Close guide", app)
+        XCTAssertTrue(app.buttons["Handover guide"].waitForExistence(timeout: 6))
+    }
+
     func testSampleAndPreview() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         openScreenCheck("Start touch check", app)
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 6))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.51)).tap()
@@ -398,9 +565,63 @@ final class iMetricsUITests: XCTestCase {
         tap("Done", app)
     }
 
+    private func startFullTouch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        tap("Full inspection", app)
+        tap("I have permission", app)
+        tap("No danger observed", app)
+        tap("All checks", app)
+        openScreenCheck("Start touch check", app)
+        return app
+    }
+
+    func testFullTouchPinch() {
+        let app = startFullTouch()
+        let grid = app.descendants(matching: .any)["touch-grid"]
+        XCTAssertTrue(grid.waitForExistence(timeout: 6))
+        grid.pinch(withScale: 0.4, velocity: -1)
+        XCTAssertTrue(app.staticTexts["Pinch recorded · Peak contacts: 2"].waitForExistence(timeout: 6))
+        tap("Pause", app)
+        let summary = NSPredicate(format: "label CONTAINS %@", "Unverified · Peak contacts: 2 · Pinch and release observed")
+        XCTAssertTrue(app.staticTexts.matching(summary).firstMatch.waitForExistence(timeout: 6))
+    }
+
+    func testFullTouchSingleContact() {
+        let app = startFullTouch()
+        let prompt = "Pinch with two fingers and lift both · Peak contacts: "
+        XCTAssertTrue(app.staticTexts[prompt + "0"].waitForExistence(timeout: 6))
+        let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.51))
+        point.tap()
+        point.tap()
+        XCTAssertTrue(app.staticTexts[prompt + "1"].waitForExistence(timeout: 6))
+        tap("Pause", app)
+        let summary = NSPredicate(format: "label CONTAINS %@", "Unverified · Peak contacts: 1 · Pinch and release unconfirmed")
+        XCTAssertTrue(app.staticTexts.matching(summary).firstMatch.waitForExistence(timeout: 6))
+    }
+
+    func testTouchRetryStartsEmpty() {
+        let app = startPilot()
+        tap("No danger observed", app)
+        tap("All checks", app)
+        openScreenCheck("Start touch check", app)
+        XCTAssertTrue(app.staticTexts["Slide your finger over every square."].waitForExistence(timeout: 6))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.51)).tap()
+        tap("Pause", app)
+        openScreenCheck(duo ? "Touch check" : "Retry touch check", app)
+        XCTAssertTrue(app.staticTexts["Dots mark previous gaps. Trace every square again."].waitForExistence(timeout: 6))
+        tap("Pause", app)
+        let prefix = duo ? "Outer (user selected) · " : ""
+        for count in [0, 1] {
+            XCTAssertTrue(app.staticTexts[prefix + "Interrupted · \(count)/112 cells · Unverified"].waitForExistence(timeout: 6))
+        }
+    }
+
     func testResumePilot() {
         let app = startPilot()
         tap("No danger observed", app)
+        tap("All checks", app)
         openScreenCheck("Start touch check", app)
         tap("Pause", app)
         XCTAssertTrue(app.staticTexts[(duo ? "Outer (user selected) · " : "") + "Interrupted · 0/112 cells · Unverified"].waitForExistence(timeout: 6))

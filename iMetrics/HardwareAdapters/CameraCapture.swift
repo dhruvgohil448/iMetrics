@@ -10,11 +10,24 @@ final class CameraCapture: NSObject, AVCapturePhotoCaptureDelegate, @unchecked S
     private let output = AVCapturePhotoOutput()
     private var callback: (@Sendable (Event) -> Void)?
 
-    func start(front: Bool, callback: @escaping @Sendable (Event) -> Void) {
+    private static func device(for step: CameraStep) -> AVCaptureDevice? {
+        let type: AVCaptureDevice.DeviceType = switch step {
+        case .ultraWide: .builtInUltraWideCamera
+        case .telephoto: .builtInTelephotoCamera
+        default: .builtInWideAngleCamera
+        }
+        return AVCaptureDevice.default(type, for: .video, position: step == .front ? .front : .back)
+    }
+
+    static func choices(scope: Scope) -> [CameraStep] {
+        CameraStep.choices(scope: scope, ultraWide: device(for: .ultraWide) != nil,
+                           telephoto: scope == .full && device(for: .telephoto) != nil)
+    }
+
+    func start(step: CameraStep, callback: @escaping @Sendable (Event) -> Void) {
         queue.async { [self] in
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
-                  let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video,
-                                                       position: front ? .front : .back),
+                  let camera = Self.device(for: step),
                   let input = try? AVCaptureDeviceInput(device: camera),
                   session.canAddInput(input) else { callback(.failed); return }
             session.addInput(input)

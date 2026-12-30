@@ -63,6 +63,15 @@ struct ScopeView: View {
                                     ForEach(session.displayHistory) { entry in
                                         Text(entry.summary + " · " + entry.observedAt.formatted())
                                     }
+                                } else if test.id == "DS-07" {
+                                    Text("In the touch grid, pinch two fingers together and lift both.")
+                                    ForEach(session.records.reversed()) { record in
+                                        if let pinch = record.pinch {
+                                            Text((record.screen?.prefix ?? "") + pinch.summary)
+                                            Text("Unverified · " + record.finished.formatted())
+                                                .font(.caption).foregroundStyle(Theme.muted)
+                                        }
+                                    }
                                 } else if test.id == "DS-06" {
                                     ForEach(session.records) { record in
                                         Text(record.summary + " · " + record.finished.formatted())

@@ -81,9 +81,9 @@ struct InspectionLibrary: Codable {
                     guard guide.range?.contains(number) == true, entry.attempt.outcome == .pass,
                           entry.attempt.finding == nil else { throw CocoaError(.fileReadCorruptFile) }
                 } else {
-                    guard guide.answers.contains(where: {
-                        $0.label == entry.answer && $0.outcome == entry.attempt.outcome && $0.finding == entry.attempt.finding
-                    }) else { throw CocoaError(.fileReadCorruptFile) }
+                    guard let choice = guide.response(to: entry.answer, model: session.model),
+                          choice.outcome == entry.attempt.outcome, choice.finding == entry.attempt.finding
+                    else { throw CocoaError(.fileReadCorruptFile) }
                 }
                 previous[id] = entry.id
             }
@@ -100,6 +100,12 @@ struct InspectionLibrary: Codable {
             }
             var previousTouch: [InspectionScreen?: UUID] = [:]
             for record in session.records {
+                if let pinch = record.pinch {
+                    guard session.scope == .full, record.reason != .skipped,
+                          pinch.peak >= 0, !pinch.releasedPinch || pinch.peak >= 2 else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                }
                 guard record.cells.isSubset(of: TouchGrid.cells),
                       record.sessionID == nil || record.sessionID == session.id,
                       record.retryOf == nil || record.retryOf == previousTouch[record.screen],

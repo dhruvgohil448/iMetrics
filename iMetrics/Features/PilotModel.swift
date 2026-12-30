@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor
 final class PilotModel: ObservableObject {
-    enum Page { case home, consent, safety, overview, results }
+    enum Page { case home, consent, safety, firstChecks, afterTouch, overview, results }
     @Published var page = Page.home
     enum Tab { case home, inspect, reports }
     @Published var tab = Tab.home
@@ -36,6 +36,8 @@ final class PilotModel: ObservableObject {
     @Published var busy = true
     @Published var error: String?
     @Published var running = false
+    private(set) var retryGaps = Set<Int>()
+    @Published private(set) var pinch = PinchObservation()
     @Published var cells = Set<Int>()
     @Published var seconds = 90
     @Published var scope = Scope.quick
@@ -147,7 +149,54 @@ final class PilotModel: ObservableObject {
                                     build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown",
                                     simulator: simulator, safetyStop: unsafe,
                                     consent: consent, preflight: preflight, deviceDetails: details)
-        commit(inspection, page: unsafe ? .results : .overview)
+        commit(inspection, page: Self.resumePage(for: inspection))
+    }
+
+    static func resumePage(for inspection: Inspection) -> Page {
+        if inspection.stopped || inspection.preflight?.identity == .mismatch ||
+            (inspection.preflight?.buying == true && inspection.preflight?.ownership == .refused) ||
+            inspection.snapshot(at: Date()).verdict == .doNotProceed { return .results }
+        guard inspection.consent?.version == 1, inspection.pending == nil, inspection.displayHistory.isEmpty,
+              !inspection.observations.contains(where: { $0.attempt.finding != nil || $0.attempt.outcome == .warning || $0.attempt.outcome == .fail }) else { return .overview }
+        let first = FirstChecks(inspection)
+        let ids = Set(first.questions.map(\.id))
+        guard inspection.observations.allSatisfy({ ids.contains($0.attempt.testID) }) else { return .overview }
+        if inspection.records.isEmpty { return .firstChecks }
+        return first.question == nil && !first.questions.isEmpty ? .afterTouch : .overview
+    }
+
+    var hasSetupDraft: Bool {
+        session == nil && (page == .consent || page == .safety)
+    }
+
+    func switchTab(_ destination: Tab) {
+        guard !busy, !running, error == nil else { return }
+        if destination == .inspect && page == .home {
+            if session == nil { newInspection(); return }
+            if let session { page = Self.resumePage(for: session) }
+        }
+        tab = destination
+    }
+
+    func selectPlan(_ plan: Scope) {
+        if hasSetupDraft && scope != plan {
+            consent = nil
+            page = .consent
+        }
+        scope = plan
+        switchTab(.inspect)
+    }
+
+    func discardSetup() {
+        guard hasSetupDraft else { return }
+        scope = .quick
+        consent = nil
+        details = DeviceDetails()
+        secondPhone = false
+        preflight = Preflight()
+        screen = nil
+        page = .home
+        tab = .home
     }
 
     func newInspection() {
@@ -184,7 +233,7 @@ final class PilotModel: ObservableObject {
     func deleteArchive(_ id: UUID) {
         var next = library
         next.history.removeAll { $0.id == id }
-        persist(next, page: .home)
+        persist(next, page: page)
     }
 
     func deleteAll() { persist(InspectionLibrary(), page: .home) }
@@ -245,16 +294,30 @@ final class PilotModel: ObservableObject {
         guard !running, !busy, sameEnvironment, var next = session else { return }
         guard !hot else { stopForThermalState(); return }
         guard next.recordPattern(pattern, response: response, at: Date()) else { return }
-        commit(next, page: .results)
+        // Keep the inspection grid in place while reviewing successive colors or screens.
+        commit(next, page: response.outcome == .warning ? .results : (page == .afterTouch ? .overview : page))
     }
 
-    func saveObservation(_ id: String, answer: String? = nil, value: Int? = nil, guided: Bool = false) -> Bool {
+    static func permitsAudioAnswer(id: String, answer: String?, reviewedID: String?) -> Bool {
+        guard id == Guide.voice.id || id == Guide.speaker.id else { return true }
+        return answer == "Skip for now" || reviewedID == id
+    }
+
+    func saveObservation(_ id: String, answer: String? = nil, value: Int? = nil,
+                         guided: Bool = false, audio: VoiceCapture? = nil) -> Bool {
+        guard Self.permitsAudioAnswer(id: id, answer: answer, reviewedID: audio?.reviewedID) else { return false }
         guard !busy, !running, active, sameEnvironment, var next = session,
               next.record(id, answer: answer, value: value, at: Date()) else { return false }
-        let keepGoing = guided && next.observations.last?.attempt.finding == nil &&
-            next.snapshot(at: Date()).verdict != .doNotProceed && GuideProgress(next).next != nil
-        commit(next, page: keepGoing ? .overview : .results)
+        commit(next, page: destination(after: next, guided: guided))
         return true
+    }
+
+    func destination(after next: Inspection, guided: Bool) -> Page {
+        guard let last = next.observations.last?.attempt,
+              last.finding == nil, last.outcome != .warning, last.outcome != .fail,
+              !next.stopped, next.snapshot(at: Date()).verdict != .doNotProceed else { return .results }
+        if guided { return GuideProgress(next).next == nil ? .results : .overview }
+        return page
     }
 
     func prepare(skip: Bool) {
@@ -266,13 +329,15 @@ final class PilotModel: ObservableObject {
         next.pending = Date()
         if skip || hot {
             next.finish(cells: [], reason: hot ? .unavailable : .skipped, durationMS: 0, at: Date())
-            commit(next, page: .results)
+            commit(next, page: Self.resumePage(for: next) == .afterTouch ? .afterTouch : .results)
         } else {
             commit(next, page: .overview, launch: true)
         }
     }
 
     private func beginCapture() {
+        pinch = PinchObservation()
+        retryGaps = session?.retryGaps(for: session?.pendingScreen) ?? []
         start = .now
         seconds = 90
         running = true
@@ -285,6 +350,12 @@ final class PilotModel: ObservableObject {
                 else if seconds == 0 { finish(.timedOut) }
             }
         }
+    }
+
+    func observePinch(_ observation: PinchObservation) {
+        guard running, session?.scope == .full, !hot, let start,
+              start.duration(to: .now) < .seconds(90) else { return }
+        pinch = observation
     }
 
     func sample(_ visited: Set<Int>) {
@@ -309,8 +380,8 @@ final class PilotModel: ObservableObject {
         running = false
         let ms = start.map { Int($0.duration(to: .now) / .milliseconds(1)) }
         start = nil
-        next.finish(cells: cells, reason: reason, durationMS: ms, at: Date(), source: source)
-        commit(next, page: .results)
+        next.finish(cells: cells, reason: reason, durationMS: ms, at: Date(), source: source, pinch: pinch)
+        commit(next, page: Self.resumePage(for: next) == .afterTouch ? .afterTouch : .results)
     }
 }
 #endif
