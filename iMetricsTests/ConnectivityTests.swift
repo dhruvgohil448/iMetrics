@@ -3,8 +3,8 @@ import XCTest
 @testable import iMetrics
 
 final class ConnectivityTests: XCTestCase {
-    private func inspection(simulator: Bool = false) -> Inspection {
-        Inspection(id: UUID(), created: Date(), scope: .quick, secondPhone: false,
+    private func inspection(simulator: Bool = false, scope: Scope = .quick) -> Inspection {
+        Inspection(id: UUID(), created: Date(), scope: scope, secondPhone: false,
                    model: "iPhone17,1", os: "18", build: "1", simulator: simulator,
                    consent: Consent(version: 1, granted: Date()), deviceDetails: DeviceDetails())
     }
@@ -32,6 +32,43 @@ final class ConnectivityTests: XCTestCase {
         XCTAssertFalse(model.secondPhone)
         XCTAssertEqual(model.scope, .quick)
         XCTAssertEqual(model.tab, .home)
+    }
+
+    func testBatteryReadRequiresOneValidByte() {
+        for invalid in [nil, Data(), Data([101]), Data([255]), Data([12, 0])] {
+            XCTAssertFalse(AccessoryRead.validBattery(invalid))
+        }
+        for percent in [0, 50, 100] {
+            XCTAssertTrue(AccessoryRead.validBattery(Data([UInt8(percent)])))
+        }
+    }
+
+    func testAccessoryGatesAndPersistence() throws {
+        for check in AccessoryRead.allCases {
+            var session = inspection(scope: .full)
+            XCTAssertNotNil(session.plan.missing[check.rawValue])
+            XCTAssertFalse(session.record(check.rawValue, answer: check.label, at: Date()))
+            session.deviceDetails?.bluetooth = true
+            session.deviceDetails?.nfcTag = true
+            var simulator = inspection(simulator: true, scope: .full)
+            simulator.deviceDetails = session.deviceDetails
+            var quick = inspection()
+            quick.deviceDetails = session.deviceDetails
+            var stopped = session
+            stopped.safetyStop = true
+            var unsigned = session
+            unsigned.consent = nil
+            for var blocked in [simulator, quick, stopped, unsigned] {
+                XCTAssertFalse(blocked.record(check.rawValue, answer: check.label, at: Date()))
+            }
+            XCTAssertFalse(session.record(check.rawValue, answer: "Passed", at: Date()))
+            XCTAssertTrue(session.record(check.rawValue, answer: check.label, at: Date()))
+            XCTAssertEqual(session.observations.last?.attempt.outcome, .unverified(.missingInput))
+            session.safetyStop = true
+            session.safetyDate = Date()
+            let data = try JSONEncoder().encode(InspectionLibrary(active: session))
+            try JSONDecoder().decode(InspectionLibrary.self, from: data).validate()
+        }
     }
 
     func testRouteMustBeUnambiguous() {

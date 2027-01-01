@@ -11,6 +11,198 @@ final class iMetricsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    private func capture(_ name: String, _ app: XCUIApplication) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    func testChecklistTrailRetainsAnswers() {
+        let app = XCUIApplication()
+        #if DEBUG
+        app.launchEnvironment["IMETRICS_REDUCE_MOTION"] = "1"
+        #endif
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        func choose(_ name: String) {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), name)
+            button.tap()
+        }
+        #if DEBUG
+        choose("Settings")
+        choose("Manual buyer checklist")
+        #endif
+        choose("Before purchase")
+        choose("I have permission and see no danger")
+        choose("Observed")
+        choose("Not checked")
+        XCTAssertTrue(app.staticTexts["Inspect the glass and frame"].waitForExistence(timeout: 6))
+        capture("ChecklistTrail", app)
+        let first = "Step 1, Compare the listing"
+        XCTAssertEqual(app.buttons[first].value as? String, "Observed")
+        choose(first)
+        XCTAssertTrue(app.staticTexts["Compare the listing"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["Step 2, Check ownership evidence"].value as? String, "Not checked")
+        choose("Needs review")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Resolve the listing discrepancy")).firstMatch.waitForExistence(timeout: 6))
+    }
+
+    func testReviewFiltersAndCorrection() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        #if DEBUG
+        app.launchEnvironment["IMETRICS_REDUCE_MOTION"] = "1"
+        #endif
+        app.launch()
+        func tapItem(_ label: String) {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), label)
+            button.tap()
+        }
+        #if DEBUG
+        tapItem("Settings")
+        tapItem("Manual buyer checklist")
+        #endif
+        tapItem("Before purchase")
+        tapItem("I have permission and see no danger")
+        tapItem("Not checked")
+        tapItem("Needs review")
+        tapItem("Concerns")
+        XCTAssertEqual(app.buttons["Concerns"].value as? String, "1")
+        XCTAssertTrue(app.buttons["Check ownership evidence"].waitForExistence(timeout: 5))
+        sleep(1)
+        capture("ConcernFilter", app)
+        tapItem("Check ownership evidence")
+        tapItem("Observed")
+        XCTAssertTrue(app.staticTexts["No concerns recorded."].waitForExistence(timeout: 6))
+        tapItem("Not checked")
+        XCTAssertEqual(app.buttons["Compare the listing"].value as? String, "Skipped")
+        XCTAssertEqual(app.buttons["Inspect the glass and frame"].value as? String, "Unanswered")
+        tapItem("Continue checklist")
+        XCTAssertTrue(app.staticTexts["Inspect the glass and frame"].waitForExistence(timeout: 6))
+    }
+
+    func testBeforeResetGuideKeepsOriginalNotes() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        func choose(_ label: String) {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), label)
+            button.tap()
+        }
+        #if DEBUG
+        choose("Settings")
+        choose("Manual buyer checklist")
+        #endif
+        choose("Before purchase")
+        choose("I have permission and see no danger")
+        for _ in 0..<7 { choose("Observed") }
+        choose("Before reset")
+        XCTAssertTrue(app.staticTexts["Seller release"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Backup and consent"].exists)
+        XCTAssertTrue(app.buttons["Share checklist"].exists)
+        capture("BeforeReset", app)
+        app.navigationBars["Before reset"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Your notes"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["Compare the listing"].value as? String, "Observed")
+        choose("Compare the listing")
+        choose("Not checked")
+        XCTAssertTrue(app.buttons["Revisit skipped check"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Before reset"].exists)
+    }
+
+    func testOptionalSkipRecovery() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        func choose(_ label: String) {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.waitForExistence(timeout: 8), label)
+            button.tap()
+        }
+        #if DEBUG
+        choose("Settings")
+        choose("Manual buyer checklist")
+        #endif
+        choose("After reset")
+        choose("I have permission and see no danger")
+        choose("Not checked")
+        for title in ["Remote Management", "Buyer unlock", "Confirm the phone and retest", "Transaction record"] {
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 6))
+            choose("Observed")
+        }
+        let revisit = app.buttons["Revisit skipped check"]
+        XCTAssertTrue(revisit.waitForExistence(timeout: 8))
+        XCTAssertEqual(revisit.value as? String, "Online activation")
+        capture("SkipReview", app)
+        choose("Revisit skipped check")
+        choose("Not checked")
+        choose("Revisit skipped check")
+        choose("Observed")
+        XCTAssertTrue(app.staticTexts["Your notes"].waitForExistence(timeout: 6))
+        XCTAssertFalse(revisit.exists)
+        XCTAssertTrue(app.buttons["Share checklist"].exists)
+    }
+
+    #if !DEBUG
+    func testLargeTextChecklistPreview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        let preview = app.buttons["Preview purchase checks"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["checklist.phone"].exists)
+        capture("LargeHome", app)
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["7.  Review battery health"].waitForExistence(timeout: 6))
+        preview.tap()
+        app.buttons["Before purchase"].tap()
+        XCTAssertTrue(app.buttons["Stop for safety"].waitForExistence(timeout: 6))
+    }
+    #endif
+
+    func testActivationReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        func choose(_ label: String) {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), label)
+            button.tap()
+        }
+        #if DEBUG
+        choose("Settings")
+        choose("Manual buyer checklist")
+        #endif
+        XCTAssertTrue(app.buttons["After reset"].waitForExistence(timeout: 10))
+        capture("ChecklistHome", app)
+        let artwork = app.buttons["checklist.phone"]
+        XCTAssertEqual(artwork.value as? String, "Front")
+        artwork.tap()
+        XCTAssertEqual(artwork.value as? String, "Back")
+        capture("ChecklistBack", app)
+        artwork.swipeLeft()
+        XCTAssertEqual(artwork.value as? String, "Front")
+        choose("Preview purchase checks")
+        XCTAssertTrue(app.staticTexts["7.  Review battery health"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["7.  Review battery health"].isHittable)
+        capture("ScopePreview", app)
+        choose("Preview purchase checks")
+        XCTAssertFalse(app.staticTexts["7.  Review battery health"].exists)
+        choose("After reset")
+        choose("I have permission and see no danger")
+        XCTAssertTrue(app.buttons["Needs review"].waitForExistence(timeout: 6))
+        capture("Activation", app)
+        choose("Needs review")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Stop the purchase")).firstMatch.waitForExistence(timeout: 8))
+        capture("ActivationReview", app)
+        XCTAssertFalse(app.buttons["Share PDF"].exists)
+    }
+
     func testAccountFreeEntry() throws {
         // UI tests must launch the application that they test.
         let app = XCUIApplication()
@@ -18,11 +210,150 @@ final class iMetricsUITests: XCTestCase {
         app.launch()
 
         #if DEBUG
-        XCTAssertTrue(app.staticTexts["Check before you buy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Check this iPhone"].waitForExistence(timeout: 5))
         #else
         XCTAssertTrue(app.buttons["Before purchase"].waitForExistence(timeout: 5))
         #endif
         XCTAssertFalse(app.buttons["Start Test"].exists)
+    }
+
+    func testPremiumDoesNotBlockLocalUse() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        #if DEBUG
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 8))
+        app.buttons["Settings"].tap()
+        #endif
+        XCTAssertTrue(app.buttons["Premium & account"].waitForExistence(timeout: 8))
+        app.buttons["Premium & account"].tap()
+        XCTAssertTrue(app.buttons["Restore purchases"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Premium"].exists)
+    }
+
+    func testIndependentPurchaseAndResetDrafts() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        func tap(_ name: String) {
+            let item = app.buttons[name]
+            XCTAssertTrue(item.waitForExistence(timeout: 10), name)
+            item.tap()
+        }
+        func launch() {
+            app.launch()
+            #if DEBUG
+            tap("Settings")
+            tap("Manual buyer checklist")
+            #endif
+        }
+        func start(_ stage: String) {
+            tap(stage)
+            let toggle = app.switches["Save progress on this iPhone"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+            XCTAssertEqual(toggle.value as? String, "0")
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            tap("I have permission and see no danger")
+        }
+        launch()
+        start("Before purchase")
+        tap("Observed")
+        tap("Review notes")
+        tap("Save and return home")
+        tap("After reset")
+        tap("Back")
+        start("After reset")
+        tap("Stop for safety")
+        tap("Save and return home")
+        tap("Before purchase")
+        XCTAssertTrue(app.buttons["Resume checklist"].waitForExistence(timeout: 8))
+        app.terminate()
+        launch()
+        tap("After reset")
+        XCTAssertTrue(app.buttons["View stopped checklist"].waitForExistence(timeout: 8))
+        capture("StoppedDraft", app)
+        tap("Delete saved notes")
+        tap("Delete notes")
+        tap("Resume checklist")
+        tap("I have permission and see no danger")
+        XCTAssertTrue(app.staticTexts["Check ownership evidence"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["Step 1, Compare the listing"].value as? String, "Observed")
+    }
+
+    func testTemporaryChecklistLeavesNoDraft() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        func tap(_ name: String) {
+            let item = app.buttons[name]
+            XCTAssertTrue(item.waitForExistence(timeout: 8), name)
+            item.tap()
+        }
+        func launch() {
+            app.launch()
+            #if DEBUG
+            tap("Settings")
+            tap("Manual buyer checklist")
+            #endif
+        }
+        launch()
+        tap("After reset")
+        tap("I have permission and see no danger")
+        tap("Observed")
+        XCTAssertTrue(app.staticTexts["Remote Management"].waitForExistence(timeout: 8))
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["After reset"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Resume checklist"].exists)
+        XCTAssertFalse(app.buttons["Share saved notes"].exists)
+    }
+
+    func testSavedChecklistSurvivesRelaunchAndLocksAfterStop() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        func tap(_ name: String) {
+            let item = app.buttons[name]
+            XCTAssertTrue(item.waitForExistence(timeout: 8), name)
+            item.tap()
+        }
+        func launch() {
+            app.launch()
+            #if DEBUG
+            tap("Settings")
+            tap("Manual buyer checklist")
+            #endif
+        }
+        launch()
+        tap("Before purchase")
+        let toggle = app.switches["Save progress on this iPhone"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        tap("I have permission and see no danger")
+        tap("Observed")
+        XCTAssertTrue(app.staticTexts["Check ownership evidence"].waitForExistence(timeout: 6))
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["Share saved notes"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Delete saved notes"].isHittable)
+        XCTAssertTrue(app.buttons["Resume checklist"].isHittable)
+        XCTAssertTrue(app.staticTexts["1 of 7 answered"].exists)
+        capture("SavedDraft", app)
+        tap("Resume checklist")
+        tap("I have permission and see no danger")
+        XCTAssertTrue(app.staticTexts["Check ownership evidence"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.buttons["Step 1, Compare the listing"].value as? String, "Observed")
+        tap("Stop for safety")
+        XCTAssertTrue(app.staticTexts["Stop testing"].waitForExistence(timeout: 6))
+        app.terminate()
+        launch()
+        tap("View stopped checklist")
+        XCTAssertFalse(app.buttons["Continue checklist"].exists)
+        tap("Clear and finish")
+        tap("Delete notes")
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["Before purchase"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["View stopped checklist"].exists)
     }
 
     func testManualChecklistSafetyStop() {
@@ -146,6 +477,25 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Guided checks"].waitForExistence(timeout: 6))
     }
 
+    func testFullAccessoriesRequireHardware() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        tap("Full inspection", app)
+        tap("I have permission", app)
+        tap("No danger observed", app)
+        tap("All checks", app)
+        let tile = app.buttons["Connectivity"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 6))
+        if !tile.isHittable { app.swipeUp() }
+        tap("Connectivity", app)
+        tap("Accessories", app)
+        XCTAssertTrue(app.staticTexts["Accessory checks require a physical iPhone."].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Read NFC test tag"].exists)
+        XCTAssertFalse(app.buttons["Choose Bluetooth accessory"].exists)
+        XCTAssertFalse(app.buttons["Save accessory observation"].exists)
+    }
+
     func testConnectivityPreviewDoesNotProbeSimulator() {
         let app = startPilot()
         tap("No danger observed", app)
@@ -200,6 +550,23 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Haptics and charging checks require a physical iPhone."].exists)
         XCTAssertFalse(app.buttons["Play two taps"].exists)
         XCTAssertFalse(app.buttons["Watch for charging"].exists)
+    }
+
+    func testPilotHome() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
+        let dock = app.buttons["Home"]
+        for name in ["Settings", "Start quick inspection", "Full inspection"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.isHittable, name)
+            XCTAssertLessThan(button.frame.maxY, dock.frame.minY, name)
+        }
+        capture("PilotHome", app)
+        tap("Full inspection", app)
+        XCTAssertTrue(app.buttons["I have permission"].waitForExistence(timeout: 6))
     }
 
     func testWelcomeAndMotion() {
@@ -378,6 +745,28 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Start quick inspection"].waitForExistence(timeout: 6))
     }
 
+    func testWirelessPadIsFullOnly() {
+        let app = XCUIApplication()
+        app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
+        app.launch()
+        tap("Start quick inspection", app)
+        tap("Device & purchase details", app)
+        XCTAssertTrue(app.switches["Trusted Wi-Fi"].waitForExistence(timeout: 6))
+        let pad = app.switches["Wireless charging pad"]
+        XCTAssertFalse(pad.exists)
+        tap("Done", app)
+        tap("Full", app)
+        tap("Device & purchase details", app)
+        XCTAssertTrue(pad.waitForExistence(timeout: 6))
+        XCTAssertEqual(pad.value as? String, "0")
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(pad.value as? String, "1")
+        tap("Done", app)
+        tap("Device & purchase details", app)
+        XCTAssertTrue(pad.waitForExistence(timeout: 6))
+        XCTAssertEqual(pad.value as? String, "1")
+    }
+
     func testPlanAndDeviceDetails() {
         let app = XCUIApplication()
         app.launchEnvironment["IMETRICS_UI_TEST"] = UUID().uuidString
@@ -492,12 +881,7 @@ final class iMetricsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Quick inspection"].waitForExistence(timeout: 6))
     }
 
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        image.name = name
-        image.lifetime = .keepAlways
-        add(image)
-    }
+
 
     func testDarkSafetyStop() {
         let app = XCUIApplication()

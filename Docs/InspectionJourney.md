@@ -2,6 +2,40 @@
 
 The Debug pilot helps a buyer answer three questions at each step. What am I checking? What should I do next? What will be saved?
 
+## Saving a manual checklist
+
+Saving is off by default. On your own iPhone, enable Save progress on this iPhone before answering. Each response updates a protected, backup-excluded draft for that stage. From Review notes choose Done to return home. Choose the other stage to start a separate draft or view its saved notes. Both stages require their own saving choice. Deletion affects only the selected stage. When both drafts exist, Home initially shows Before purchase. Confirm permission and device identity again before continuing. A safety stop reopens for review only. Share before clearing the draft or resetting the device. Consent and Apple credentials are never stored in the draft.
+
+### Returning to a saved checklist
+
+Home puts the current draft first. Each filled segment represents a response, including a skip. The summary still counts skips as unchecked. A warning takes precedence over progress. A stopped draft opens in review only. The other stage shows its own saved summary or offers to start separately. The trash button asks for confirmation and names the selected stage.
+
+## Interactive checklist
+
+Use the lock in the Home toolbar for privacy and the profile icon for Premium and account settings. On Home, tap or swipe the phone to turn it over. Drag sideways to tilt it. Tap **Preview purchase checks** to see the checklist before entering any answers. Choose **Before purchase** to review ownership and condition or **After reset** to check activation and handover. The preview replaces the illustration and leaves the start buttons available. At accessibility text sizes and in compact landscape, Home prioritizes the controls and hides the drawing. This is a generic drawing and makes no claim about the inspected device. The artwork switches sides without rotation when Reduce Motion is on.
+
+| Front | Back | Preview |
+|---|---|---|
+| ![Front](Preview/ChecklistHome.png) | ![Back](Preview/ChecklistBack.png) | ![Preview](Preview/ScopePreview.png) |
+
+| Larger text | Saved draft | Filtered notes |
+|---|---|---|
+| ![Larger text](Preview/LargeHome.png) | ![Draft](Preview/SavedDraft.png) | ![Concerns](Preview/ConcernFilter.png) |
+
+Each card uses the full width for instructions. The icon identifies the task and never indicates a result. See the activation step on [iPhone 17e](Preview/ReleaseActivationStep.png) and [iPhone Duo](Preview/DuoActivationStep.png).
+
+Tap any numbered circle to review a question. The outline marks the current step. An eye means the buyer recorded an observation, a triangle marks a concern and a forward symbol marks a skip. The count includes all responses, including skips. None of these symbols verifies a component. Changing a response takes you to the next unanswered question. A critical concern opens review immediately.
+
+Review notes groups concerns and unchecked items without changing exports. A skipped question is marked Skipped. A question with no answer is marked Unanswered. Editing a row returns to the selected filter. Text and PDF exports preserve both labels. Continue checklist opens the first unanswered question. After every question has a response, Revisit skipped check offers the first skip. Answering or skipping again returns to review. Sharing is always optional. A critical warning takes priority over Continue, and a safety stop locks all edits.
+
+### Before reset
+
+When every pre-purchase response is Observed, the review offers Before reset. It explains how to open a saved copy on another device and keeps backup, seller release and erase consent with the owner. The guide is read-only. Opening it or sharing notes records no completion. Text and PDF exports label the instructions as guidance. A concern, skip, unanswered question or safety stop removes the guide. After reset always starts a separate record.
+
+The checklist follows Reduce Motion. The Debug simulator regression test forces that path while tapping back to an earlier answer. Test VoiceOver focus, swipe navigation and motion preferences on a physical device before release.
+
+[View the checklist after two answers](Preview/ChecklistTrail.png)
+
 ## Current flow
 
 | Starting point | Buyer action | Where the app returns |

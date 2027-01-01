@@ -9,12 +9,13 @@ from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from accounts import account
+from database import check_schema, database_url
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 issuer = "https://appleid.apple.com"
 keys = jwt.PyJWKClient(issuer + "/auth/keys", timeout=8)
-client = os.environ["APPLE_BUNDLE_ID"]
-database = os.environ["ACCOUNT_DB"]
+client = os.getenv("APPLE_BUNDLE_ID")
+database = database_url()
 
 
 class Authorization(BaseModel):
@@ -23,6 +24,8 @@ class Authorization(BaseModel):
 
 
 def credentials():
+    if not client or not os.getenv("APPLE_TEAM_ID") or not os.getenv("APPLE_KEY_ID"):
+        raise ValueError("Apple configuration incomplete")
     now = int(time.time())
     secret = jwt.encode(dict(iss=os.environ["APPLE_TEAM_ID"], iat=now, exp=now + 300,
                              aud=issuer, sub=client), Path(os.environ["APPLE_KEY_FILE"]).read_bytes(),
@@ -58,3 +61,30 @@ def authorize(request: Authorization, response: Response):
     except (httpx.HTTPError, jwt.PyJWTError, ValueError, KeyError, OSError):
         raise HTTPException(status_code=403, detail="Apple authorization unavailable") from None
     return {"founder": account(database, subject, request.delete), "deleted": request.delete}
+
+
+@app.get("/health", status_code=204)
+def health():
+    """Process liveness only. Frequent Render probes must not wake Neon."""
+    return Response(status_code=204)
+
+
+@app.get("/ready", status_code=204)
+def readiness():
+    """Check deployment configuration without consuming an Apple code or promo slot."""
+    try:
+        credentials()
+    except (OSError, KeyError, ValueError, TypeError, jwt.PyJWTError):
+        raise HTTPException(status_code=503, detail="Unavailable") from None
+    return database_readiness()
+
+
+@app.get("/ready/database", status_code=204)
+def database_readiness():
+    import psycopg
+    try:
+        with psycopg.connect(database, connect_timeout=8) as db:
+            check_schema(db)
+    except (OSError, KeyError, ValueError, TypeError, psycopg.Error):
+        raise HTTPException(status_code=503, detail="Unavailable") from None
+    return Response(status_code=204)

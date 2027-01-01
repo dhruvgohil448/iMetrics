@@ -41,10 +41,12 @@ struct PilotDock: View {
             guard !selected else { return }
             model.switchTab(tab)
         } label: {
-            Image(systemName: icon)
-                .font((compactLandscape ? Font.body : Font.title3).weight(.medium))
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 19, weight: .medium))
+                Text(name).font(.caption2.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
                 .foregroundStyle(selected ? Theme.inverse : Theme.solid)
-                .frame(width: compactLandscape ? 58 : 64, height: compactLandscape ? 46 : 55)
+                .frame(width: compactLandscape ? 76 : 88, height: compactLandscape ? 46 : 55)
                 .background {
                     if selected {
                         RoundedRectangle(cornerRadius: compactLandscape ? 21 : 24)
@@ -70,103 +72,35 @@ struct Dashboard: View {
     var body: some View {
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
-            let asymmetric = proxy.hasAsymmetricHorizontalInsets
             let (layout, expanded) = proxy.pilotLayout(type: type, compactLandscape: compactLandscape)
-            let wide = layout.wide
-            let compact = layout.compactHeight && (asymmetric || compactLandscape)
-            let slim = compactLandscape
-            let duoLandscapeTopLeftCamera = slim && asymmetric && insets.leading > insets.trailing
-            let margin: CGFloat = wide ? (slim ? 18 : 28) : 22
+            let margin: CGFloat = compactLandscape ? 16 : 20
 
             ScrollView {
-                VStack(alignment: .leading, spacing: slim ? 12 : wide ? 26 : compact ? 14 : 16) {
-                    VStack(alignment: .leading, spacing: slim ? 8 : wide ? 20 : compact ? 10 : 12) {
-                        if wide && slim && asymmetric {
-                            BrandHeader(action: settings)
-                                .padding(.leading, duoLandscapeTopLeftCamera ? max(insets.leading - margin, 0) : 0)
-                                .padding(.top, duoLandscapeTopLeftCamera ? 4 : 0)
-                            HStack(spacing: layout.gap) {
-                                heroText(slim: true)
-                                newInspectionButton(wide: true, compact: true)
-                                    .frame(maxWidth: 230)
-                            }
-                        } else {
-                            // Top bar and hero stay clear of any vertical status cluster.
-                            VStack(alignment: .leading, spacing: slim ? 8 : wide ? 20 : compact ? 10 : 12) {
-                                BrandHeader(action: settings)
-                                if wide {
-                                    HStack(spacing: layout.gap) {
-                                        heroText(slim: slim)
-                                        newInspectionButton(wide: true, compact: slim)
-                                            .frame(maxWidth: slim ? 230 : 300)
-                                    }
-                                } else {
-                                    heroText(slim: false)
-                                }
-                            }
-                            .padding(.leading, expanded ? insets.leading : 0)
-                            .padding(.trailing, expanded ? insets.trailing : 0)
-                        }
+                VStack(alignment: .leading, spacing: compactLandscape ? 8 : 16) {
+                    BrandHeader(action: settings)
+                    heroText(slim: compactLandscape, expandedArt: proxy.size.height >= 655 && proxy.size.width >= 355 && !layout.wide && type <= .large)
+                        .padding(18)
+                        .background(LinearGradient(colors: [Theme.lilac, Theme.mint],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 30))
 
-                        // On the Duo outer portrait screen this CTA sits below the status cluster (y ≈ 87..141 pt),
-                        // so it spans the full width symmetrically with the cards below.
-                        if !wide {
-                            newInspectionButton(wide: false, compact: compact)
-                        }
-                    }
-                    .padding(.horizontal, margin)
-                    .padding(.top, slim ? 4 : wide ? 14 : 6)
-                    .padding(.bottom, slim ? 10 : wide ? 28 : compact ? 14 : 16)
-                    .background(Theme.peach, in: UnevenRoundedRectangle(bottomLeadingRadius: slim ? 26 : 38, bottomTrailingRadius: slim ? 26 : 38))
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        if !slim {
-                            ViewThatFits(in: .horizontal) {
-                                HStack {
-                                    Text("What you’ll check").font(.title3.bold()).fixedSize()
-                                    Spacer()
-                                    safetyButton.fixedSize()
-                                }
-                                VStack(alignment: .leading) {
-                                    Text("What you’ll check").font(.title3.bold())
-                                    safetyButton
-                                }
-                            }
-                            VStack(alignment: .leading, spacing: 10) {
-                                InstrumentRow(title: "The phone and the seller", symbol: "person.text.rectangle",
-                                              detail: "Compare the listing and check ownership.")
-                                Divider()
-                                InstrumentRow(title: "Screen, cameras and battery", symbol: "iphone",
-                                              detail: "Try the hardware with guided checks.")
-                                Divider()
-                                InstrumentRow(title: "What still needs attention", symbol: "doc.text.magnifyingglass",
-                                              detail: "Review concerns before you pay.")
-                            }.panel()
-                        }
+                    VStack(alignment: .leading, spacing: 10) {
                         layout.pair {
-                            Button { model.selectPlan(.full) } label: {
-                                InstrumentRow(title: "Full inspection", symbol: "magnifyingglass", detail: "20–30 min · More lenses and sensors", chevron: true)
-                            }.buttonStyle(.plain).panel(12)
-                            .accessibilityLabel("Full inspection")
-                            .accessibilityValue("20 to 30 minutes of active checks")
-                            if slim { safetyButton }
+                            planButton(model.hasSetupDraft ? model.scope : .quick, primary: true)
+                            planButton(model.hasSetupDraft && model.scope == .full ? .quick : .full, primary: false)
                         }
+                        safetyButton.frame(maxWidth: .infinity)
                         if let last = model.library.history.first {
                             Button { model.switchTab(.reports) } label: {
                                 InstrumentRow(title: "Latest report", symbol: "doc.text", detail: last.session.title, chevron: true)
                             }.buttonStyle(.plain).panel()
                         }
-                        Text("Times are estimates for active checks. Setup and handover take extra time.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
-                    .padding(.horizontal, margin)
-
                 }
-                .padding(.bottom, 20)
-            }
-            .pilotScrollEdgeSoftBottom()
-            .background(alignment: .top) {
-                Theme.peach.frame(height: 100).ignoresSafeArea(edges: .top)
+                .padding(.horizontal, margin)
+                .padding(.vertical, 8)
+                .padding(.leading, expanded ? insets.leading : 0)
+                .padding(.trailing, expanded ? insets.trailing : 0)
             }
             .ignoresSafeArea(.container, edges: expanded ? .horizontal : [])
         }
@@ -193,51 +127,45 @@ struct Dashboard: View {
         }.buttonStyle(.plain)
     }
 
-    private func heroText(slim: Bool) -> some View {
+    private func heroText(slim: Bool, expandedArt: Bool) -> some View {
         let device = Registry.profile(for: PilotModel.device.model)?.name ?? (PilotModel.device.simulator ? "Simulator" : "Unconfirmed model")
         return VStack(alignment: .leading, spacing: 12) {
-            Text(device + " · iOS " + UIDevice.current.systemVersion + " · Development only")
+            Text(device + " · Development only")
                 .font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            if expandedArt {
+                InspectionArtwork(expanded: true).frame(maxWidth: .infinity)
+            }
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.hasSetupDraft ? "Pick up where you left off" : "Check before you buy")
-                        .font(.system(slim ? .title2 : .largeTitle, design: .rounded, weight: .bold))
+                    Text(model.hasSetupDraft ? "Resume setup" : "Check this iPhone")
+                        .font(.system(slim ? .title2 : expandedArt ? .title : .largeTitle, design: .rounded, weight: .bold))
                         .tracking(-0.8).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    Text(model.hasSetupDraft ? "Your setup is here while the app stays open." : "Find what to ask the seller and what to test on this iPhone.")
-                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    if model.hasSetupDraft {
+                        Text(model.scope == .full ? "Full inspection" : "Quick inspection").font(.subheadline)
+                    }
                 }
-                if !slim && !type.isAccessibilitySize {
+                if !expandedArt && !slim && !type.isAccessibilitySize {
                     Spacer(minLength: 0)
-                    Sketch(subject: .full).frame(width: 104, height: 104).accessibilityHidden(true)
+                    InspectionArtwork()
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func newInspectionButton(wide: Bool, compact: Bool) -> some View {
-        let title = model.hasSetupDraft ? "Continue setup" : "Start quick inspection"
-        return Button {
-            if model.hasSetupDraft { model.switchTab(.inspect) }
-            else { model.selectPlan(.quick) }
-        } label: {
-            HStack(spacing: 8) {
-                Text(title).font(.headline)
-                Spacer()
-                if !model.hasSetupDraft && !wide && !type.isAccessibilitySize {
-                    Text("5–8 min").font(.subheadline.weight(.medium))
-                }
-                Image(systemName: "arrow.right")
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(minHeight: compact ? 48 : 56)
-            .foregroundStyle(Theme.inverse)
-            .background(Theme.solid, in: Capsule())
+    private func planButton(_ scope: Scope, primary: Bool) -> some View {
+        let resume = primary && model.hasSetupDraft
+        let quick = scope == .quick
+        let title = resume ? "Continue setup" : quick ? "Quick inspection" : "Full inspection"
+        let detail = quick ? "Screen, cameras and battery" : "Quick checks plus lenses and sensors"
+        let time = quick ? "5–8 min" : "20–30 min"
+        return InspectionChoice(title: title, detail: resume ? "Setup lasts until you close the app." : detail,
+                                badge: time, primary: primary, compact: compactLandscape) {
+            if resume { model.switchTab(.inspect) }
+            else { model.selectPlan(scope) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityValue(model.hasSetupDraft ? "" : "5 to 8 minutes of active checks")
+        .accessibilityLabel(quick && !resume ? "Start quick inspection" : title)
     }
 
 }

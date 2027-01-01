@@ -13,9 +13,9 @@ struct WelcomeView: View {
         let color: Color
     }
     private let steps = [
-        Step(title: "Welcome to iMetrics", copy: "Buying a used iPhone? Choose Quick for the essentials or Full for a closer look at the hardware.", art: .quick, color: Theme.peach),
-        Step(title: "Start with permission", copy: "Ask the owner before testing. Leave passwords to them. If you notice swelling or unusual heat, stop the inspection.", art: .safe, color: Theme.mint),
-        Step(title: "Know what’s verified", copy: "Review observations and missing checks before you decide. This development pilot keeps inspections on this phone. A sensor reading alone can’t prove a part works.", art: .archive, color: Theme.lilac)
+        Step(title: "Welcome to iMetrics", copy: "Quick covers the essentials. Full adds more hardware checks.", art: .quick, color: Theme.peach),
+        Step(title: "Start with permission", copy: "Only the owner enters passwords. Stop if the phone swells or overheats.", art: .safe, color: Theme.mint),
+        Step(title: "Know what’s verified", copy: "Reports stay on this phone. Review gaps and concerns. A reading alone can’t prove a part works.", art: .archive, color: Theme.lilac)
     ]
 
     var body: some View {

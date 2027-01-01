@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct iMetricsApp: App {
+    #if !DEBUG
+    @StateObject private var premium = PremiumAccess()
+    #endif
     var body: some Scene {
         WindowGroup {
             if UIDevice.current.userInterfaceIdiom == .pad {
@@ -17,7 +20,8 @@ struct iMetricsApp: App {
                     ContentUnavailableView("No reports", systemImage: "doc.text", description: Text("Inspections require an iPhone."))
                 }
                 #else
-                NavigationStack { BuyerChecklistView() }
+                NavigationStack { BuyerChecklistView(access: premium) }
+                    .task { await premium.observe() }
                 #endif
             }
         }

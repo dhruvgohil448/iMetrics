@@ -1,0 +1,12 @@
+// Apply only to the internal validation archive. Production Release never imports this file.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEBUG
+SWIFT_OPTIMIZATION_LEVEL = -O
+ENABLE_TESTABILITY = NO
+INFOPLIST_KEY_CFBundleDisplayName = iMetrics QA
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Record four seconds of speech for local playback during a microphone check. The clip is discarded when you leave.
+INFOPLIST_KEY_NSCameraUsageDescription = Take temporary photos to review focus and clarity during an inspection. Photos are not saved.
+INFOPLIST_KEY_NSFaceIDUsageDescription = The owner can use Face ID to check biometric authentication during this inspection.
+INFOPLIST_KEY_NSMotionUsageDescription = Measure tilt and rotation during a motion check you start. Readings stay on this iPhone.
+CODE_SIGN_ENTITLEMENTS = Config/Internal.entitlements
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = Read battery data from a connected Bluetooth accessory you choose for a local check.
+INFOPLIST_KEY_NFCReaderUsageDescription = Read a test tag you present for a local NFC check. Tag contents are discarded.

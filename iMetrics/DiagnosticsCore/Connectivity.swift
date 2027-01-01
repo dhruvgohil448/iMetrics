@@ -56,4 +56,29 @@ enum ConnectionEvidence: CaseIterable {
         }
     }
 }
+enum AccessoryRead: String, CaseIterable {
+    case bluetooth = "NW-07"
+    case nfc = "NW-10"
+
+    var label: String {
+        self == .bluetooth ? "BLE battery data received" : "NDEF message received"
+    }
+
+    var guide: Guide {
+        Guide(rawValue, .system, .app, "Read a known test accessory.",
+              [Guide.Answer(label, .unverified(.missingInput))])
+    }
+
+    // Historical records remain valid after a later stop. Active checks enforce consent and safety separately.
+    func included(in inspection: Inspection) -> Bool {
+        guard inspection.scope == .full, !inspection.simulator,
+              let details = inspection.deviceDetails else { return false }
+        return self == .bluetooth ? details.bluetooth : details.nfcTag == true
+    }
+
+    static func validBattery(_ data: Data?) -> Bool {
+        guard let data, data.count == 1, let percent = data.first else { return false }
+        return percent <= 100
+    }
+}
 #endif

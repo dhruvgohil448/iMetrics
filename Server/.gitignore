@@ -1,0 +1,5 @@
+__pycache__/
+*.p8
+*.db
+.env*
+.venv/

@@ -10,6 +10,7 @@ struct DeviceDetails: Codable {
         if charger { items.insert(.charger) }
         if wifi { items.insert(.wifi) }
         if bluetooth { items.insert(.bluetooth) }
+        if nfcTag == true { items.insert(.nfc) }
         if wirelessPad { items.insert(.pad) }
         return items
     }
@@ -34,6 +35,7 @@ struct DeviceDetails: Codable {
     var charger = false
     var wifi = false
     var bluetooth = false
+    var nfcTag: Bool?
     var wirelessPad = false
 
     var summary: String {
@@ -45,6 +47,7 @@ struct DeviceForm: View {
     @Binding var details: DeviceDetails
     @Binding var secondPhone: Bool
     let buying: Bool
+    let scope: Scope
     @Environment(\.dismiss) private var dismiss
     @State private var price = ""
     @State private var invalid = false
@@ -52,6 +55,16 @@ struct DeviceForm: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Available accessories") {
+                    Toggle("Second phone", isOn: $secondPhone)
+                    Toggle("Known-good cable and charger", isOn: $details.charger)
+                    Toggle("Trusted Wi-Fi", isOn: $details.wifi)
+                    if scope == .full {
+                        Toggle("Connected Bluetooth LE accessory", isOn: $details.bluetooth)
+                        Toggle("NFC test tag (NDEF)", isOn: Binding(get: { details.nfcTag == true }, set: { details.nfcTag = $0 }))
+                        Toggle("Wireless charging pad", isOn: $details.wirelessPad)
+                    }
+                }
                 Section {
                     LabeledContent("Device lookup", value: Registry.profile(for: PilotModel.device.model)?.name ??
                                    (PilotModel.device.simulator ? "Simulator" : "Unconfirmed"))
@@ -85,13 +98,6 @@ struct DeviceForm: View {
                         if invalid { Text("Use a positive amount with up to two decimal places.").foregroundStyle(.red) }
                         Text("Price stays off PDF previews.").font(.footnote)
                     }
-                }
-                Section("Available accessories") {
-                    Toggle("Second phone", isOn: $secondPhone)
-                    Toggle("Known-good cable and charger", isOn: $details.charger)
-                    Toggle("Trusted Wi-Fi", isOn: $details.wifi)
-                    Toggle("Bluetooth accessory", isOn: $details.bluetooth)
-                    Toggle("Wireless charging pad", isOn: $details.wirelessPad)
                 }
             }
             .pilotListStyle()

@@ -73,8 +73,10 @@ extension Guide {
         let plan = session.plan
         let instruments = [CameraStep.near.guide, CameraStep.front.guide, CameraStep.ultraWide.guide,
                            CameraStep.telephoto.guide, speaker, voice, haptics, wired,
-                           ConnectionKind.wifi.guide, ConnectionKind.cellular.guide]
-        return guides + instruments.filter {
+                           ConnectionKind.wifi.guide, ConnectionKind.cellular.guide] +
+            AccessoryRead.allCases.filter { $0.included(in: session) }.map(\.guide)
+        let charging: [Guide] = session.deviceDetails?.wirelessPad == true ? [.wireless] : []
+        return guides + (instruments + charging).filter {
             plan.selected.contains($0.id) && plan.missing[$0.id] == nil
         }
     }

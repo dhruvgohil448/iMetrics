@@ -1,0 +1,17 @@
+# Validation only. Use a separate database for the production promotion.
+services:
+  - type: web
+    name: imetrics-accounts-staging
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: ALPHA
+    dockerfilePath: ./Server/Dockerfile
+    dockerContext: ./Server
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: APPLE_KEY_FILE
+        value: /etc/secrets/apple-signin.p8
+      - key: ACCOUNT_DB
+        sync: false

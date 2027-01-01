@@ -36,10 +36,11 @@ struct DeviceReadings: View {
             }
         }.panel()
     }
-    private enum Check: Hashable { case taps, cable }
+    private enum Check: Hashable { case taps, cable, pad }
     @State private var active: Check?
     @State private var review: Check?
     @State private var message = ""
+    @State private var messageFor: Check?
     @State private var remaining = 30
     @Environment(\.dismiss) private var dismiss
 
@@ -54,11 +55,14 @@ struct DeviceReadings: View {
                 Text("Haptics and charging checks require a physical iPhone.")
                     .foregroundStyle(Theme.muted).panel()
             } else {
-                let chargingFirst = model.session.map { InstrumentProgress($0).suggestCharging } ?? false
-                let order: [Check] = chargingFirst ? [.cable, .taps] : [.taps, .cable]
+                let progress = model.session.map(InstrumentProgress.init)
+                let basic: [Check] = progress?.suggestCharging == true ? [.cable, .taps] : [.taps, .cable]
+                let order: [Check] = progress?.suggestWireless == true ? [.pad] + basic :
+                    basic + (progress?.wireless == true ? [.pad] : [])
                 ForEach(order, id: \.self) { item in
                     switch item {
                     case .taps: check(.taps, "Haptics", "waveform", Guide.haptics, "Play two taps")
+                    case .pad: check(.pad, "Wireless charging", "bolt.circle", Guide.wireless, "Watch for wireless charging")
                     case .cable: check(.cable, "Wired charging", "bolt.fill", Guide.wired, "Watch for charging")
                     }
                 }
@@ -74,20 +78,24 @@ struct DeviceReadings: View {
                     guard ready, active == check else { return }
                     PowerSnapshot.requestTap()
                     try await Task.sleep(for: .milliseconds(250))
-                case .cable:
+                case .cable, .pad:
                     let result = try await PowerSnapshot.watchCharging(
                         continueWatching: { ready && active == check },
                         countdown: { remaining = $0 }
                     )
+                    guard ready, active == check, !Task.isCancelled else { return }
                     switch result {
                     case .connected:
                         sample = PowerSnapshot.read()
                     case .needsUnplugging:
-                        message = "Start unplugged and off wireless power. If the state is unknown, retry later."
-                        active = nil
-                        return
+                        message = "Disconnect the cable and lift the phone off the pad before starting."
+                    case .unknown:
+                        message = "iOS couldn’t report the power state. Try again later."
                     case .inconclusive:
-                        message = "Charging change unconfirmed. Check the cable, power source and charge limit. This alone cannot identify a fault."
+                        message = "No change detected. Check the power source and charge limit, then retry."
+                    }
+                    if result != .connected {
+                        messageFor = check
                         active = nil
                         return
                     }
@@ -113,6 +121,7 @@ struct DeviceReadings: View {
         active = nil
         review = nil
         message = ""
+        messageFor = nil
     }
 
     private func check(_ kind: Check, _ title: String, _ icon: String, _ guide: Guide, _ action: String) -> some View {
@@ -123,10 +132,22 @@ struct DeviceReadings: View {
             } else if kind == .cable && model.session?.plan.missing[guide.id] != nil {
                 Text("Select a cable and charger in the inspection setup to include this check.")
             } else if active == kind {
-                Text(kind == .taps ? "Feel for two taps…" : "Connect the cable now · \(remaining)s").monospacedDigit()
+                if kind == .taps {
+                    Text("Feel for two taps…")
+                } else {
+                    Text(kind == .pad ? "Place the phone on the pad now" : "Connect the cable now")
+                    ProgressView(value: Double(30 - remaining), total: 30) {
+                        Text("\(remaining)s remaining").monospacedDigit()
+                    }
+                }
                 Button("Cancel") { reset() }.frame(minHeight: 44)
             } else if review == kind {
-                Text(kind == .taps ? "What did you feel?" : "iOS reported charging or full. Did you connect the cable?")
+                if kind == .pad {
+                    Text("iOS reported charging or full. Was the phone on the pad with no cable connected?")
+                    Text("iOS doesn’t identify the pad type or wattage.").font(.footnote)
+                } else {
+                    Text(kind == .taps ? "What did you feel?" : "iOS reported charging or full. Did you connect the cable?")
+                }
                 Text("Your answer is saved as a buyer observation. Hardware remains unverified.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 ForEach(guide.answers, id: \.label) { choice in
@@ -141,9 +162,9 @@ struct DeviceReadings: View {
                 Button("Discard and retry") { reset() }.frame(minHeight: 44)
             } else {
                 Text(guide.instruction)
-                if kind == .cable {
+                if kind != .taps {
                     Text("Start unplugged. You’ll have 30 seconds to connect.")
-                    if !message.isEmpty { Text(message).foregroundStyle(Theme.muted) }
+                    if messageFor == kind { Text(message).foregroundStyle(Theme.muted) }
                 }
                 Button(action) {
                     guard ready else { return }

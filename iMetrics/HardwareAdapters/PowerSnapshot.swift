@@ -23,7 +23,21 @@ struct PowerSnapshot {
         #endif
     }
 
-    enum ChargingResult { case needsUnplugging, connected, inconclusive }
+    enum ChargingResult: Equatable { case needsUnplugging, connected, inconclusive, unknown }
+
+    // Only a transition from a known unplugged baseline qualifies for buyer review.
+    static func chargingResult(initial: UIDevice.BatteryState, current: UIDevice.BatteryState) -> ChargingResult {
+        switch initial {
+        case .unplugged: break
+        case .charging, .full: return .needsUnplugging
+        default: return .unknown
+        }
+        switch current {
+        case .charging, .full: return .connected
+        case .unplugged: return .inconclusive
+        default: return .unknown
+        }
+    }
 
     @MainActor static func watchCharging(continueWatching: () -> Bool,
                                          countdown: (Int) -> Void) async throws -> ChargingResult {
@@ -34,16 +48,14 @@ struct PowerSnapshot {
         let previous = device.isBatteryMonitoringEnabled
         device.isBatteryMonitoringEnabled = true
         defer { device.isBatteryMonitoringEnabled = previous }
-        guard device.batteryState == .unplugged else { return .needsUnplugging }
+        let initial = device.batteryState
+        guard initial == .unplugged else { return chargingResult(initial: initial, current: initial) }
         for second in (1...30).reversed() {
             countdown(second)
             try await Task.sleep(for: .seconds(1))
             guard continueWatching() else { throw CancellationError() }
-            switch device.batteryState {
-            case .charging, .full: return .connected
-            case .unplugged: continue
-            default: return .inconclusive
-            }
+            let result = chargingResult(initial: initial, current: device.batteryState)
+            if result != .inconclusive { return result }
         }
         return .inconclusive
         #endif

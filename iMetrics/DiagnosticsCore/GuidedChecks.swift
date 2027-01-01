@@ -54,6 +54,10 @@ struct Guide: Identifiable {
         Answer("No vibration or unusual rattling", .warning, .investigate)
     ])
 
+    static let wireless = Guide("BT-10", .battery, .buyer, "Disconnect all cables. Start with the phone off a compatible powered pad.", [
+        Answer("Placed on pad and saw charging or full", .unverified(.missingInput))
+    ])
+
     static let wired = Guide("BT-07", .battery, .buyer, "Connect a known-good cable and charger with wireless power removed.", [
         Answer("Connected cable and saw charging or full", .unverified(.missingInput))
     ])

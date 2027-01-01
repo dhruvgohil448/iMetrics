@@ -394,6 +394,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Internal.entitlements;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -403,6 +404,8 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record four seconds of speech for local playback during a microphone check. The clip is discarded when you leave.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take temporary photos to review focus and clarity during an inspection. Photos are not saved.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "The owner can use Face ID to check biometric authentication during this inspection.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Read battery data from a connected Bluetooth accessory you choose for a local check.";
+				INFOPLIST_KEY_NFCReaderUsageDescription = "Read a test tag you present for a local NFC check. Tag contents are discarded.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Measure tilt and rotation during a motion check you start. Readings stay on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -426,6 +429,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iMetrics/iMetrics.entitlements;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

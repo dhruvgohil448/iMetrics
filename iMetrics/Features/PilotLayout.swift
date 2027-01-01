@@ -187,11 +187,11 @@ struct PilotPage<Content: View>: View {
 }
 
 extension View {
-    /// Short windows reserve the dock height to keep controls out of its hit area.
+    /// Reserve the measured dock height so scrolling content never overlaps navigation.
     /// Keeps the dock centered across the full width on iPhone Duo (where corner cameras sit far from
     /// center) and respects horizontal safe areas on symmetric compact-landscape iPhones.
     @ViewBuilder
-    func floatingPilotDock<Dock: View>(fullWidth: Bool = true, compactLandscape: Bool = false, reserveSpace: Bool,
+    func floatingPilotDock<Dock: View>(fullWidth: Bool = true, compactLandscape: Bool = false,
                                        @ViewBuilder content: () -> Dock) -> some View {
         let edges: Edge.Set = fullWidth ? .horizontal : []
         let dock = content()
@@ -199,16 +199,9 @@ extension View {
             .padding(.bottom, compactLandscape ? 2 : 4)
             .frame(maxWidth: .infinity)
             .ignoresSafeArea(.container, edges: edges)
-        if reserveSpace {
-            VStack(spacing: 0) {
-                self.frame(maxHeight: .infinity)
-                dock.fixedSize(horizontal: false, vertical: true)
-            }
-        } else if #available(iOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.soft, for: .bottom)
-                .safeAreaBar(edge: .bottom, alignment: .center, spacing: 0) { dock }
-        } else {
-            self.safeAreaInset(edge: .bottom, spacing: 0) { dock }
+        VStack(spacing: 0) {
+            self.frame(maxHeight: .infinity)
+            dock.fixedSize(horizontal: false, vertical: true)
         }
     }
 

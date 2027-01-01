@@ -1,10 +1,15 @@
 #if DEBUG
 import SwiftUI
+import CoreBluetooth
 
 struct ConnectivityPanel: View {
     @ObservedObject var model: PilotModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @StateObject private var accessory = AccessoryReader()
+    @State private var accessorySave: AccessoryRead?
+    @State private var accessorySaved: AccessoryRead?
+    @State private var accessories = false
     @State private var kind = ConnectionKind.wifi
     @State private var route = RouteObservation.waiting
     @State private var evidence = ConnectionEvidence.routeOnly
@@ -23,27 +28,39 @@ struct ConnectivityPanel: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("Connection", selection: $kind) {
-                        ForEach(ConnectionKind.allCases) { item in Text(item.rawValue).tag(item) }
-                    }.pickerStyle(.segmented).disabled(saving)
-                    if let saved {
-                        Label(saved.rawValue + " observation saved", systemImage: "tray.and.arrow.down")
-                            .font(.headline).accessibilityAddTraits(.isHeader)
-                        if saved == .wifi && kind == .wifi {
-                            Button("Continue to cellular") { kind = .cellular }
-                                .buttonStyle(.borderedProminent).controlSize(.large)
+                    Picker("Connection", selection: Binding<ConnectionKind?>(
+                        get: { accessories ? nil : kind },
+                        set: { choice in
+                            accessories = choice == nil
+                            if let choice { kind = choice }
+                            clearProbe()
                         }
-                    }
-                    if PilotModel.device.simulator {
-                        Text("Network checks require a physical iPhone.").panel()
-                    } else if model.session?.plan.missing[kind.id] != nil {
-                        Text("A trusted Wi-Fi network was not selected in setup. You can still check cellular data.").panel()
+                    )) {
+                        ForEach(ConnectionKind.allCases) { item in Text(item.rawValue).tag(Optional(item)) }
+                        if model.session?.scope == .full { Text("Accessories").tag(ConnectionKind?.none) }
+                    }.pickerStyle(.segmented).disabled(saving || accessory.running || accessory.result != nil)
+                    if accessories, let session = model.session {
+                        accessoryPanel(session)
                     } else {
-                        instructions
-                        if saving {
-                            ProgressView("Saving observation…")
-                        } else if eligible {
-                            status
+                        if let saved {
+                            Label(saved.rawValue + " observation saved", systemImage: "tray.and.arrow.down")
+                                .font(.headline).accessibilityAddTraits(.isHeader)
+                            if saved == .wifi && kind == .wifi {
+                                Button("Continue to cellular") { kind = .cellular }
+                                    .buttonStyle(.borderedProminent).controlSize(.large)
+                            }
+                        }
+                        if PilotModel.device.simulator {
+                            Text("Network checks require a physical iPhone.").panel()
+                        } else if model.session?.plan.missing[kind.id] != nil {
+                            Text("A trusted Wi-Fi network was not selected in setup. You can still check cellular data.").panel()
+                        } else {
+                            instructions
+                            if saving {
+                                ProgressView("Saving observation…")
+                            } else if eligible {
+                                status
+                            }
                         }
                     }
                 }.pilotSheetContent()
@@ -63,12 +80,23 @@ struct ConnectivityPanel: View {
             }
         }
         .onChange(of: model.session?.observations.last?.id) { _, _ in
+            if let check = accessorySave, model.session?.observations.last?.attempt.testID == check.rawValue {
+                accessorySaved = check
+                accessorySave = nil
+                saving = false
+                accessory.stop()
+                return
+            }
             guard saving, model.session?.observations.last?.attempt.testID == kind.id else { return }
             saving = false
             saved = kind
         }
         .onChange(of: model.error) { _, error in
             if error != nil { saving = false; dismiss() }
+        }
+        .onDisappear { accessory.stop() }
+        .onChange(of: eligible) { _, allowed in
+            if !allowed && phase != .inactive { accessory.stop() }
         }
         .interactiveDismissDisabled(saving)
         .task(id: eligible) {
@@ -91,6 +119,7 @@ struct ConnectivityPanel: View {
         .onChange(of: kind) { _, _ in saved = nil; clearProbe() }
         .onChange(of: phase) { _, next in
             if next != .active {
+                if next == .background { accessory.stop() }
                 clearProbe()
                 route = .waiting
                 returned = true
@@ -99,6 +128,53 @@ struct ConnectivityPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             if model.hot { clearProbe(); model.stopForThermalState(); dismiss() }
         }
+    }
+
+    private func accessoryPanel(_ session: Inspection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Bluetooth & NFC", systemImage: "wave.3.right").font(.headline)
+            if session.simulator || PilotModel.device.simulator {
+                Text("Accessory checks require a physical iPhone.")
+            } else if accessory.running {
+                ProgressView(accessory.status)
+                ForEach(accessory.options, id: \.identifier) { item in
+                    Button(item.name ?? "Unknown") {
+                        guard eligible else { return }
+                        accessory.choose(item)
+                    }.buttonStyle(.bordered).controlSize(.large)
+                }
+                Button("Cancel check") { accessory.stop() }.frame(minHeight: 44)
+            } else if let result = accessory.result {
+                Text(accessory.status)
+                Button("Save accessory observation") {
+                    guard eligible, !model.busy, accessory.result == result else { return }
+                    if model.saveObservation(result.rawValue, answer: result.label) {
+                        saving = true
+                        accessorySave = result
+                    } else { accessory.stop("Couldn’t save. Check the inspection and retry.") }
+                }.buttonStyle(.borderedProminent).disabled(saving || !eligible)
+                Button("Discard reading") { accessory.stop() }.disabled(saving)
+            } else {
+                if let accessorySaved { Text(accessorySaved.label + " · Saved") }
+                if !accessory.status.isEmpty { Text(accessory.status) }
+                ForEach(AccessoryRead.allCases, id: \.rawValue) { check in
+                    let bluetooth = check == .bluetooth
+                    if check.included(in: session) {
+                        Text(bluetooth ? "Use a connected BLE accessory with a Battery Service." : "Use a known NDEF test tag. Keep payment cards away.")
+                            .font(.subheadline)
+                        Button(bluetooth ? "Choose Bluetooth accessory" : "Read NFC test tag") {
+                            guard eligible, !model.busy else { return }
+                            accessorySaved = nil
+                            saved = nil
+                            clearProbe()
+                            accessory.start(check)
+                        }.buttonStyle(.bordered).controlSize(.large).disabled(!eligible || saving || request != nil)
+                    } else if let missing = session.plan.missing[check.rawValue] {
+                        Text(missing.rawValue + " not selected in setup.").font(.footnote)
+                    }
+                }
+            }
+        }.panel()
     }
 
     private var instructions: some View {

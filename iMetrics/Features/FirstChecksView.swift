@@ -7,7 +7,7 @@ struct FirstChecksView: View {
     let layout: PilotLayout
     let startTouch: () -> Void
     let skipTouch: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduced
+    @CheckReduceMotion private var reduced
     @Environment(\.scenePhase) private var phase
     @State private var returned = false
 
@@ -61,7 +61,7 @@ struct FirstChecksView: View {
                                 }
                                 .padding(.horizontal, 18).padding(.vertical, 10).frame(minHeight: 50)
                                 .background(answer.finding == .unsafe ? Theme.coral : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(CheckPressStyle())
                         }
                     } else {
                         if progress.skipped > 0 {
@@ -76,7 +76,7 @@ struct FirstChecksView: View {
                 }
             }
             .id(question?.id ?? "touch")
-            .transition(reduced ? .identity : .opacity)
+            .transition(reduced ? .identity : .asymmetric(insertion: .offset(x: 24).combined(with: .opacity), removal: .opacity))
         }
         .animation(reduced ? nil : .easeOut(duration: 0.2), value: question?.id)
         .onChange(of: phase) { _, next in if next == .background { returned = true } }

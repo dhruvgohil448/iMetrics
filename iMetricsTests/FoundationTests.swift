@@ -2,6 +2,123 @@ import XCTest
 @testable import iMetrics
 
 final class FoundationTests: XCTestCase {
+    func testDraftRoundTripAndDeletion() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ChecklistDraftStore(root: root)
+        for after in [true, false] {
+            XCTAssertNil(try store.load(handover: after))
+            var notes = BuyerChecklist(handover: after)
+            notes.record(.skipped, for: notes.steps[0].id)
+            notes.record(.concern, for: notes.steps[1].id)
+            try store.save(notes)
+            XCTAssertEqual(try store.load(handover: after)?.export, notes.export)
+            notes.stop()
+            try store.save(notes)
+            var restored = try XCTUnwrap(store.load(handover: after))
+            restored.record(.observed, for: notes.steps[0].id)
+            XCTAssertEqual(restored.export, notes.export)
+            XCTAssertNil(restored.reviewTarget)
+            try store.clear(handover: after)
+            try store.clear(handover: after)
+            XCTAssertNil(try store.load(handover: after))
+        }
+    }
+
+    func testStageDraftsMigrateAndDeleteIndependently() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ChecklistDraftStore(root: root)
+        var before = BuyerChecklist(handover: false)
+        before.record(.concern, for: "ID-01")
+        var after = BuyerChecklist(handover: true)
+        after.record(.skipped, for: "HO-03")
+        after.stop()
+        try store.save(after)
+        let folder = root.appendingPathComponent("BuyerDraft")
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("after.json"),
+                                         to: folder.appendingPathComponent("notes.json"))
+        try store.migrateLegacyDraft()
+        try store.migrateLegacyDraft()
+        try store.save(before)
+        XCTAssertEqual(try store.load(handover: false)?.export, before.export)
+        XCTAssertEqual(try store.load(handover: true)?.export, after.export)
+        try store.clear(handover: false)
+        XCTAssertNil(try store.load(handover: false))
+        XCTAssertEqual(try store.load(handover: true)?.export, after.export)
+        try store.clear(handover: true)
+        XCTAssertNil(try store.load(handover: true))
+    }
+
+    func testDraftRejectsMixedStages() throws {
+        let root = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ChecklistDraftStore(root: root)
+        try store.save(BuyerChecklist(handover: false))
+        let file = root.appendingPathComponent("BuyerDraft/notes.json")
+        let invalid = #"{"version":1,"handover":false,"answers":{"HO-03":"Observed"},"stopped":false}"#
+        try Data(invalid.utf8).write(to: file)
+        XCTAssertThrowsError(try store.migrateLegacyDraft())
+        XCTAssertEqual(try Data(contentsOf: file), Data(invalid.utf8))
+    }
+
+    func testResetGuideRequiresCompleteUnflaggedPurchaseNotes() {
+        for handover in [false, true] {
+            var notes = BuyerChecklist(handover: handover)
+            XCTAssertTrue(notes.beforeResetGuide.isEmpty)
+            for step in notes.steps { notes.record(.observed, for: step.id) }
+            XCTAssertEqual(notes.beforeResetGuide.map(\.id), handover ? [] : ["HO-01", "HO-02"])
+            XCTAssertEqual(notes.export.contains("Before reset · Guidance only"), !handover)
+            for answer in [BuyerChecklist.Answer.concern, .skipped] {
+                notes.record(answer, for: notes.steps[2].id)
+                XCTAssertTrue(notes.beforeResetGuide.isEmpty)
+                XCTAssertFalse(notes.export.contains("Seller release"))
+            }
+            notes.record(.observed, for: notes.steps[2].id)
+            notes.stop()
+            XCTAssertTrue(notes.beforeResetGuide.isEmpty)
+        }
+    }
+
+    func testReviewPrioritizesUnansweredThenOffersOptionalSkips() {
+        for handover in [false, true] {
+            var notes = BuyerChecklist(handover: handover)
+            let steps = notes.steps
+            notes.record(.skipped, for: steps[0].id)
+            XCTAssertEqual(notes.reviewTarget, 1)
+            for step in steps.dropFirst() { notes.record(.observed, for: step.id) }
+            XCTAssertNil(notes.nextUnanswered)
+            XCTAssertEqual(notes.reviewTarget, 0)
+            notes.record(.observed, for: steps[0].id)
+            XCTAssertNil(notes.reviewTarget)
+            notes.record(.skipped, for: steps[1].id)
+            notes.record(.concern, for: steps[0].id)
+            XCTAssertNil(notes.reviewTarget)
+            notes.record(.observed, for: steps[0].id)
+            XCTAssertEqual(notes.reviewTarget, 1)
+            notes.stop()
+            XCTAssertNil(notes.reviewTarget)
+        }
+    }
+
+    func testChecklistFiltersKeepSkipsSeparateFromRemainingSteps() {
+        var notes = BuyerChecklist(handover: false)
+        notes.record(.skipped, for: "ID-01")
+        notes.record(.concern, for: "ID-04")
+        XCTAssertEqual(notes.nextUnanswered, 2)
+        XCTAssertTrue(notes.export.contains("Compare the listing · Skipped"))
+        XCTAssertTrue(notes.export.contains("Inspect the glass and frame · Unanswered"))
+        XCTAssertEqual(notes.items(.concerns).map(\.id), ["ID-04"])
+        XCTAssertEqual(notes.items(.unchecked).count, 6)
+        XCTAssertEqual(notes.items(.all).count, 7)
+        notes.record(.observed, for: "ID-04")
+        XCTAssertNil(notes.followUp)
+        XCTAssertTrue(notes.items(.concerns).isEmpty)
+        XCTAssertEqual(notes.answers["ID-01"], .skipped)
+        notes.stop()
+        XCTAssertNil(notes.nextUnanswered)
+    }
+
     func testManualNotesStaySeparateAndSafetyLocksAnswers() {
         var notes = BuyerChecklist(handover: false)
         notes.record(.observed, for: "HO-03")
@@ -18,6 +135,17 @@ final class FoundationTests: XCTestCase {
         XCTAssertTrue(handover.export.contains("HO-03"))
         XCTAssertFalse(handover.export.contains("ID-01"))
         XCTAssertTrue(handover.export.contains("unverified"))
+    }
+
+    func testManualCriticalConcernsSurviveExportAndYieldToSafety() {
+        for id in ["ID-01", "ID-04", "HO-03", "HO-04"] {
+            var notes = BuyerChecklist(handover: id.hasPrefix("HO"))
+            notes.record(.concern, for: id)
+            XCTAssertNotNil(notes.followUp)
+            XCTAssertTrue(notes.export.contains(notes.followUp ?? "missing warning"))
+            notes.stop()
+            XCTAssertTrue(notes.followUp?.contains("Stop charging") == true)
+        }
     }
 
     let now = Date(timeIntervalSince1970: 100)

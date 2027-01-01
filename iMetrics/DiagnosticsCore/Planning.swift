@@ -8,6 +8,7 @@ enum Accessory: String, Codable, Hashable {
     case charger = "Cable and charger"
     case wifi = "Trusted Wi-Fi"
     case bluetooth = "Bluetooth accessory"
+    case nfc = "NDEF test tag"
     case pad = "Wireless charging pad"
 
     static func required(for id: String) -> Accessory? {
@@ -16,6 +17,7 @@ enum Accessory: String, Codable, Hashable {
         case "BT-07", "BT-08": .charger
         case "NW-01", "NW-02": .wifi
         case "NW-07": .bluetooth
+        case "NW-10": .nfc
         case "BT-10": .pad
         default: nil
         }

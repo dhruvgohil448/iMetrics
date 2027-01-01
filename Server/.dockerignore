@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!accounts.py
+!database.py
+!main.py
+!requirements.txt

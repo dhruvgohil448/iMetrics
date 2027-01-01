@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PilotView: View {
     @StateObject private var model = PilotModel()
+    @StateObject private var premium = PremiumAccess()
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @State private var biometrics = false
@@ -43,8 +44,7 @@ struct PilotView: View {
                 screen(model.tab == .home ? .home : model.page)
             }
         }
-        .floatingPilotDock(fullWidth: asymmetricInsets || !compactLandscape, compactLandscape: compactLandscape,
-                           reserveSpace: model.tab == .inspect && windowSize.height > 0 && windowSize.height < 740) {
+        .floatingPilotDock(fullWidth: asymmetricInsets || !compactLandscape, compactLandscape: compactLandscape) {
             PilotDock(model: model)
         }
         .environment(\.pilotCompactLandscape, compactLandscape)
@@ -91,7 +91,7 @@ struct PilotView: View {
         }
         .sheet(isPresented: $motion) { MotionPanel(model: model) }
         .sheet(isPresented: $showDetails) {
-            DeviceForm(details: $model.details, secondPhone: $model.secondPhone, buying: model.preflight.buying)
+            DeviceForm(details: $model.details, secondPhone: $model.secondPhone, buying: model.preflight.buying, scope: model.scope)
         }
         .confirmationDialog("Which screen are you using?", isPresented: Binding(
             get: { screenAction != nil }, set: { if !$0 { screenAction = nil } }
@@ -116,6 +116,7 @@ struct PilotView: View {
         }
         .sheet(isPresented: $walkthrough) { GuidedWalkthrough(model: model) }
         .sheet(isPresented: $showGuides) { GuideList(model: model) }
+        .task { await premium.observe() }
         .sheet(isPresented: $settings) {
             NavigationStack {
                 List {
@@ -128,7 +129,8 @@ struct PilotView: View {
                         Text("Use Pause or the VoiceOver escape gesture to leave the grid. Skip any step that you cannot complete safely.")
                     }
                     Section("About") {
-                        NavigationLink("Manual buyer checklist") { BuyerChecklistView() }
+                        NavigationLink("Manual buyer checklist") { BuyerChecklistView(access: premium) }
+                        NavigationLink("Premium & account") { PremiumView(access: premium) }
                         NavigationLink("Welcome tour") { WelcomeView { settings = false } }
                         Text("Catalog v\(Catalog.version) · Registry v\(Registry.version)")
                         Text("Independent inspection pilot. Results cannot establish device authenticity or ownership.")
@@ -380,7 +382,12 @@ struct PilotView: View {
             Text(model.scope == .quick ? "About 5–8 minutes of active checks" : "About 20–30 minutes of active checks")
                 .font(.footnote).foregroundStyle(Theme.muted)
             Divider()
-            row(buying ? "Device & purchase details" : "Device details", "iphone") { showDetails = true }
+            let detailsTitle = buying ? "Device & purchase details" : "Device details"
+            Button { showDetails = true } label: {
+                InstrumentRow(title: detailsTitle, symbol: "iphone",
+                              detail: "Choose accessories for extra checks", chevron: true)
+            }.buttonStyle(.plain).accessibilityLabel(detailsTitle)
+                .accessibilityHint("Choose accessories for extra checks")
             if !model.details.summary.isEmpty { Text(model.details.summary).font(.footnote) }
         }.panel(compact ? 14 : layout.wide ? 20 : 16)
 
