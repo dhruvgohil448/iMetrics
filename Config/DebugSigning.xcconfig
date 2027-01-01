@@ -1,0 +1,4 @@
+// Device signing is local to each developer. Release retains its registered identity.
+IMETRICS_DEBUG_BUNDLE_ID = com.SwiftUI-Login.app.iMetrics
+#include? "DebugSigning.local.xcconfig"
+DEVELOPMENT_TEAM[sdk=iphonesimulator*] =

@@ -24,6 +24,20 @@ Open `iMetrics.xcodeproj`, choose the iMetrics scheme and an iOS 17+ destination
 
 Read the [SRS](iMetrics_Software_Requirements_Specification.md) and [initial repository audit](M0-Audit.md) for requirements and the baseline.
 
+## Debug signing on another Mac
+
+Choose an iPhone Simulator destination to build without a device profile. For a physical iPhone, use a development team with access to the app identifier, Sign in with Apple and NFC Tag Reading. If Xcode reports a PLA update, the team's Account Holder must first review and accept the updated agreement at [Apple Developer](https://developer.apple.com/account/).
+
+Create `Config/DebugSigning.local.xcconfig` on your Mac. Git ignores this file. Replace the placeholder with your Apple Developer team ID.
+
+```xcconfig
+DEVELOPMENT_TEAM = YOURTEAMID
+```
+
+The default bundle ID is `com.SwiftUI-Login.app.iMetrics`. Only if your team uses a separate registered development identifier, add `IMETRICS_DEBUG_BUNDLE_ID = your.registered.identifier` to the same file. That identifier needs its own capabilities and matching account service configuration. The test targets inherit the override. Release signing stays separate.
+
+In Xcode, confirm your Apple account belongs to the selected team, select the connected iPhone and keep automatic signing enabled. Build again so Xcode can request the [development profile](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile). Never commit private keys or profiles.
+
 ## Release checklist
 
 | Start | Activation | Concern review |
