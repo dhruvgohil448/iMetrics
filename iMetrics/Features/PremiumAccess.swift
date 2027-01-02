@@ -37,7 +37,13 @@ final class PremiumAccess: ObservableObject {
     @Published var message: String?
     var unlocked: Bool { purchased || founder }
 
-    static var endpoint: URL? { PublisherLinks.url("Endpoint") }
+    static var endpoint: URL? {
+        #if DEBUG && !IMETRICS_MANAGED
+        return nil
+        #else
+        return PublisherLinks.url("Endpoint")
+        #endif
+    }
 
     private var revision = 0
     private var accountRevision = 0

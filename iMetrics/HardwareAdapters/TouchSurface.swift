@@ -63,6 +63,8 @@ final class TouchSurface: UIView {
     private var previous: CGSize?
     private var invalidated = false
     private var visited = Set<Int>()
+    // Keep only recent real samples for visual feedback. Never connect missing events.
+    private var trail: [CGPoint] = []
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -93,13 +95,16 @@ final class TouchSurface: UIView {
         let before = visited.count
         for touch in touches where touch.type == .direct {
             for point in event?.coalescedTouches(for: touch) ?? [touch] {
-                if let cell = TouchGrid.index(point.location(in: self), in: bounds) {
+                let location = point.location(in: self)
+                if let cell = TouchGrid.index(location, in: bounds) {
+                    trail.append(location)
                     visited.insert(cell)
                 }
             }
         }
+        if trail.count > 512 { trail.removeFirst(trail.count - 512) }
+        setNeedsDisplay()
         if visited.count != before {
-            setNeedsDisplay()
             sample?(visited)
         }
     }
@@ -113,13 +118,10 @@ final class TouchSurface: UIView {
         let w = bounds.width / 8, h = bounds.height / 14
         for cell in TouchGrid.cells {
             let frame = CGRect(x: CGFloat(cell % 8) * w, y: CGFloat(cell / 8) * h, width: w, height: h)
-            let path = UIBezierPath(roundedRect: frame.insetBy(dx: 1, dy: 1), cornerRadius: 4)
             if visited.contains(cell) {
                 UIColor(Theme.accent).setFill()
-                path.fill()
+                UIRectFill(frame)
             } else {
-                UIColor.label.setStroke()
-                path.stroke()
                 if retryGaps.contains(cell) {
                     let radius = min(w, h) * 0.13
                     UIColor.label.setFill()
@@ -127,6 +129,26 @@ final class TouchSurface: UIView {
                                  radius: radius, startAngle: 0, endAngle: 2 * .pi, clockwise: true).fill()
                 }
             }
+        }
+        let pixel = 1 / max(1, contentScaleFactor)
+        let lines = UIBezierPath()
+        for column in 1..<8 {
+            let x = CGFloat(column) * w
+            lines.move(to: CGPoint(x: x, y: 0))
+            lines.addLine(to: CGPoint(x: x, y: bounds.height))
+        }
+        for row in 1..<14 {
+            let y = CGFloat(row) * h
+            lines.move(to: CGPoint(x: 0, y: y))
+            lines.addLine(to: CGPoint(x: bounds.width, y: y))
+        }
+        UIColor.label.withAlphaComponent(0.55).setStroke()
+        lines.lineWidth = 2 * pixel
+        lines.stroke()
+        UIColor.white.setFill()
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        for point in trail {
+            context.fillEllipse(in: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4))
         }
     }
 }

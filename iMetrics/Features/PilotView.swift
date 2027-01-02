@@ -204,43 +204,62 @@ struct PilotView: View {
         return { observation in model.observePinch(observation) }
     }
 
+    @State private var controlsBelow = false
+
     private var runner: some View {
-        VStack(spacing: 8) {
-                HStack {
-                    Text("\(model.cells.count)/\(TouchGrid.cells.count) · \(model.seconds)s").monospacedDigit()
-                    Spacer()
-                    Button("Pause") { model.finish(.interrupted) }.frame(minWidth: 60, minHeight: 44)
-                }
-                Text(model.retryGaps.isEmpty ? "Slide your finger over every square." :
-                     "Dots mark previous gaps. Trace every square again.")
-                    .font(.subheadline)
-                    .multilineTextAlignment(.center)
-                if model.session?.scope == .full {
-                    ZStack {
-                        Text("Pinch with two fingers and lift both · Peak contacts: \(model.pinch.peak)")
-                            .opacity(model.pinch.releasedPinch ? 0 : 1)
-                            .accessibilityHidden(model.pinch.releasedPinch)
-                        Text("Pinch recorded · Peak contacts: \(model.pinch.peak)")
-                            .opacity(model.pinch.releasedPinch ? 1 : 0)
-                            .accessibilityHidden(!model.pinch.releasedPinch)
-                    }
-                    .font(.footnote.monospacedDigit())
-                    .multilineTextAlignment(.center)
-                }
-                TouchCanvas(retryGaps: model.retryGaps,
-                            onPinch: pinchHandler,
-                            sample: model.sample, interrupt: { model.finish(.interrupted) })
-                    .accessibilityIdentifier("touch-grid")
-                    .accessibilityLabel("Touch grid. Trace every outlined cell.")
-                    .accessibilityValue("\(TouchGrid.cells.count - model.cells.count) squares remaining")
-                Button("Stop for safety", role: .destructive) { model.finish(.unavailable, source: .buyer) }
-                    .frame(minHeight: 44)
+        TouchCanvas(retryGaps: model.retryGaps, onPinch: pinchHandler,
+                    sample: model.sample, interrupt: { model.finish(.interrupted) })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("touch-grid")
+            .accessibilityLabel("Touch grid. Trace every outlined cell.")
+            .accessibilityValue("\(TouchGrid.cells.count - model.cells.count) squares remaining")
+            .ignoresSafeArea()
+            .overlay(alignment: controlsBelow ? .bottom : .top) {
+                touchControls
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Theme.background.ignoresSafeArea())
+            .statusBarHidden()
+            .persistentSystemOverlays(.hidden)
             .interactiveDismissDisabled()
             .accessibilityAction(.escape) { model.finish(.interrupted) }
+            .onDisappear { controlsBelow = false }
+    }
+
+    private var touchControls: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Text("\(model.cells.count)/112 · \(model.seconds)s")
+                    .font(.subheadline.bold()).monospacedDigit()
+                Spacer(minLength: 0)
+                Button { controlsBelow.toggle() } label: {
+                    Image(systemName: controlsBelow ? "arrow.up.to.line" : "arrow.down.to.line")
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel("Move controls")
+                Button("Pause") { model.finish(.interrupted) }
+                    .frame(minWidth: 52, minHeight: 44)
+                Button(role: .destructive) { model.finish(.unavailable, source: .buyer) } label: {
+                    Image(systemName: "stop.circle.fill").font(.title2).frame(width: 44, height: 44)
+                }.accessibilityLabel("Stop for safety")
+            }
+            Group {
+                Text(model.retryGaps.isEmpty ? "Slide your finger over every square." :
+                     "Dots mark previous gaps. Trace every square again.")
+                if model.session?.scope == .full {
+                    Text(model.pinch.releasedPinch
+                         ? "Pinch recorded · Peak contacts: \(model.pinch.peak)"
+                         : "Pinch with two fingers and lift both · Peak contacts: \(model.pinch.peak)")
+                }
+            }
+            .font(.footnote.monospacedDigit())
+            .multilineTextAlignment(.center)
+            .allowsHitTesting(false)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 12).padding(.bottom, 10)
+        .frame(maxWidth: 440)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: .black.opacity(0.12), radius: 5)
     }
 
     func action(_ label: String, icon: String = "arrow.right", compact: Bool = false, _ perform: @escaping () -> Void) -> some View {

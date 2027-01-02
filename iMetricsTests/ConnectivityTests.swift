@@ -43,6 +43,25 @@ final class ConnectivityTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAccessorySigningConfiguration() {
+        let purpose = Bundle.main.object(forInfoDictionaryKey: "NFCReaderUsageDescription") as? String
+        XCTAssertTrue(AccessoryRead.supported.contains(.bluetooth))
+        #if IMETRICS_MANAGED
+        XCTAssertTrue(AccessoryRead.supported.contains(.nfc))
+        XCTAssertFalse(purpose?.isEmpty ?? true)
+        #else
+        XCTAssertFalse(AccessoryRead.supported.contains(.nfc))
+        XCTAssertNil(purpose)
+        XCTAssertEqual(inspection(scope: .full).plan.reason(for: "NW-10"), "NFC unavailable in this build")
+        XCTAssertNil(PremiumAccess.endpoint)
+        let reader = AccessoryReader()
+        reader.start(.nfc)
+        XCTAssertFalse(reader.running)
+        XCTAssertNil(reader.result)
+        #endif
+    }
+
     func testAccessoryGatesAndPersistence() throws {
         for check in AccessoryRead.allCases {
             var session = inspection(scope: .full)

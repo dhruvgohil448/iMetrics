@@ -60,6 +60,15 @@ enum AccessoryRead: String, CaseIterable {
     case bluetooth = "NW-07"
     case nfc = "NW-10"
 
+    // Preserve historical NFC records even when this build cannot start a scan.
+    static var supported: [Self] {
+        #if IMETRICS_MANAGED
+        return allCases
+        #else
+        return [.bluetooth]
+        #endif
+    }
+
     var label: String {
         self == .bluetooth ? "BLE battery data received" : "NDEF message received"
     }

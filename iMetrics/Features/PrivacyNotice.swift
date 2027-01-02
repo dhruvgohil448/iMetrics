@@ -38,7 +38,7 @@ struct PrivacyNotice: View {
                     Text("Keep personal names, receipts, serial numbers, IMEIs and passwords out of your entries.")
                 }
                 Section("Optional checks") {
-                    Text("Optional Bluetooth and NFC checks save only the type of data received. Accessory names, battery values and tag contents stay out of reports.")
+                    Text("Accessory checks save only the type of data received. Reports omit names, battery values and tag contents.")
                     Text("Connectivity checks observe the current network route. If a test server is configured, you can request a separate internet check. The displayed server receives your IP address. No inspection data is attached.")
                     Text("The microphone check holds up to four seconds of audio in memory for playback. Leaving the check discards the recording. Only the response and time are retained.")
                     Text("Camera checks use temporary photos of objects. Photos are discarded after review. Only your answer and the time of the check are recorded.")

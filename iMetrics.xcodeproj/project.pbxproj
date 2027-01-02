@@ -330,7 +330,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(IMETRICS_DEBUG_FEATURES) $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
@@ -396,7 +396,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Config/Internal.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(IMETRICS_DEBUG_ENTITLEMENTS)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -406,7 +406,6 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Take temporary photos to review focus and clarity during an inspection. Photos are not saved.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "The owner can use Face ID to check biometric authentication during this inspection.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Read battery data from a connected Bluetooth accessory you choose for a local check.";
-				INFOPLIST_KEY_NFCReaderUsageDescription = "Read a test tag you present for a local NFC check. Tag contents are discarded.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Measure tilt and rotation during a motion check you start. Readings stay on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

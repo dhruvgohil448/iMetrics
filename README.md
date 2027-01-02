@@ -8,7 +8,7 @@ Open `iMetrics.xcodeproj`, choose the iMetrics scheme and an iOS 17+ destination
 - After permission and safety preflight, Buying starts with the listing, ownership evidence and front glass. My phone starts with the front, back and frame. Try touch next or open **All checks** for nine tools. Guided checks, Camera, Motion sensors, Biometric check, Display colors, Battery & device, Touch, Mic & speaker and Connectivity have separate entry points. The larger catalog includes planned items. A tile does not imply a verified hardware result.
 - [Inspection journey](Docs/InspectionJourney.md) covers switching tabs, returning from Settings and resuming after interruptions. Setup drafts last until the app closes or the draft is discarded. Completed safety preflight creates a saved inspection.
 - **Connectivity** shows Wi-Fi and cellular route observations on a physical iPhone. Select Trusted Wi-Fi during setup for the Wi-Fi check. Internet requests are optional and disabled without a configured test server. A route or response does not establish hardware health.
-- In **Full inspection**, select a connected Bluetooth LE accessory or an NDEF test tag in Device details. Open **All checks → Connectivity → Accessories** on a physical iPhone. Bluetooth lists uniquely named, already connected BLE accessories offering the standard Battery Service. Select your own device to request a single battery level. NFC reads a known NDEF test tag. No tag contents, device names, identifiers or battery percentages enter the report. Saving records an unverified observation. The pilot does not test headset audio routing, pairing or payments.
+- In **Full inspection**, select a connected Bluetooth LE accessory or, in managed builds, an NDEF test tag in Device details. Open **All checks → Connectivity → Accessories** on a physical iPhone. Bluetooth lists uniquely named, already connected BLE accessories offering the standard Battery Service. Select your own device to request a single battery level. NFC reads a known NDEF test tag. No tag contents, device names, identifiers or battery percentages enter the report. Saving records an unverified observation. The pilot does not test headset audio routing, pairing or payments.
 - In Debug on a physical phone, choose **Camera** to compare near and far rear photos or review a front photo. Choose Ultra Wide when available. Full also offers physical Telephoto on supported phones. Choose **Mic & speaker** to record a short phrase and listen back, or select Speaker to play three low-level tones without microphone access. Only buyer responses and timing enter the inspection. Both tools discard media on exit.
 - For earpiece, proximity, call and SMS guidance, select a second phone in Device & purchase details. Full also includes speakerphone. Place calls manually with consent. iMetrics never initiates or records calls.
 - Choose **Start guided checks** to see one question at a time. Pause at any point. Home shows the next question after a restart. Use **Guided checks → Skipped** to revisit a skip. Response counts include skips and are separate from evaluated hardware coverage.
@@ -26,17 +26,17 @@ Read the [SRS](iMetrics_Software_Requirements_Specification.md) and [initial rep
 
 ## Debug signing on another Mac
 
-Choose an iPhone Simulator destination to build without a device profile. For a physical iPhone, use a development team with access to the app identifier, Sign in with Apple and NFC Tag Reading. If Xcode reports a PLA update, the team's Account Holder must first review and accept the updated agreement at [Apple Developer](https://developer.apple.com/account/).
+For a Personal Team, select the **iMetrics target → Signing & Capabilities → Debug**. Keep automatic signing on, select your team and run on your connected iPhone. Leave Release alone. The Debug device ID defaults to `com.imetrics.dev$(DEVELOPMENT_TEAM)`. A new identifier starts a separate app installation with its own local data. The simulator retains its previous identifier.
 
-Create `Config/DebugSigning.local.xcconfig` on your Mac. Git ignores this file. Replace the placeholder with your Apple Developer team ID.
+Standard Debug omits Sign in with Apple and NFC Tag Reading. Bluetooth, camera, microphone, motion, biometric, display, touch and power checks remain available subject to device support, permission and safety checks. If an earlier local setup overrides the bundle identifier, remove that override to use the team-specific default.
+
+To avoid editing the project, you can instead put `DEVELOPMENT_TEAM = YOURTEAMID` in the ignored `Config/DebugSigning.local.xcconfig`. Use your actual team ID. For **managed Debug only**, add the following line there when your team has both capabilities on the registered app identifier.
 
 ```xcconfig
-DEVELOPMENT_TEAM = YOURTEAMID
+#include "ManagedDebug.xcconfig"
 ```
 
-The default bundle ID is `com.SwiftUI-Login.app.iMetrics`. Only if your team uses a separate registered development identifier, add `IMETRICS_DEBUG_BUNDLE_ID = your.registered.identifier` to the same file. That identifier needs its own capabilities and matching account service configuration. The test targets inherit the override. Release signing stays separate.
-
-In Xcode, confirm your Apple account belongs to the selected team, select the connected iPhone and keep automatic signing enabled. Build again so Xcode can request the [development profile](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile). Never commit private keys or profiles.
+If your managed team uses a different registered identifier, set `IMETRICS_DEBUG_BUNDLE_ID` after that include and ensure the account service uses the same identifier. Internal QA archives use the managed capabilities automatically. If Xcode reports a PLA update, the Account Holder must review the agreement at [Apple Developer](https://developer.apple.com/account/).
 
 ## Release checklist
 

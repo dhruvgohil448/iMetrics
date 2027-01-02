@@ -47,19 +47,26 @@ final class PremiumTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".storekit")
         try Data(config.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        let store = try SKTestSession(contentsOf: url)
-        store.disableDialogs = true
-        store.clearTransactions()
-        defer { store.clearTransactions() }
         let access = PremiumAccess()
+        // On cold simulator launches StoreKit can miss the initial catalog registration.
+        // Recreate the local test session before retrying. Never retry a purchase.
+        func openCatalog() async throws -> SKTestSession {
+            let session = try SKTestSession(contentsOf: url)
+            session.resetToDefaultState()
+            session.disableDialogs = true
+            session.clearTransactions()
+            for _ in 0..<12 {
+                await access.loadOffer()
+                if access.product != nil { break }
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            return session
+        }
+        var store = try await openCatalog()
+        if access.product == nil { store = try await openCatalog() }
+        defer { store.clearTransactions() }
         await access.refresh()
         XCTAssertFalse(access.unlocked)
-        // The simulator can start returning products after the test session loads.
-        for _ in 0..<40 {
-            await access.loadOffer()
-            if access.product != nil { break }
-            try await Task.sleep(for: .milliseconds(250))
-        }
         let product = try XCTUnwrap(access.product, "StoreKit test catalog did not load")
         XCTAssertEqual(product.id, PremiumAccess.productID)
         await access.purchase()

@@ -1,6 +1,6 @@
 # Physical iPhone accessory checks
 
-Use a consenting owner’s test iPhone and the Debug build. Select the phone in Xcode and confirm the development team can sign the app with NFC Tag Reading and Sign in with Apple. Run the charging tests over a wireless Xcode connection so the USB cable cannot supply power.
+Use a consenting owner’s test iPhone and the Debug build. Standard Debug supports QA-13 and QA-15. For QA-14 use [managed Debug](../../README.md#debug-signing-on-another-mac) with NFC Tag Reading and Sign in with Apple. Leave QA-14 pending on a Personal Team. Run the charging tests over a wireless Xcode connection so the USB cable cannot supply power.
 
 In the Test navigator, run ChargingObservationTests. Check that both tests beginning with testPhysical ran. The cancellation test skips if the initial power state is unavailable or the phone is already powered. Repeat unplugged if it skips. These tests cover monitoring cleanup only.
 

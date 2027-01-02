@@ -36,6 +36,9 @@ struct InspectionPlan {
     let missing: [String: Accessory]
 
     func reason(for id: String) -> String {
+        #if DEBUG && !IMETRICS_MANAGED
+        if id == "NW-10" { return "NFC unavailable in this build" }
+        #endif
         if let item = missing[id] { return item.rawValue + " needed" }
         switch unavailable[id] {
         case .unknownModel: return "Model unverified"

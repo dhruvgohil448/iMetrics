@@ -78,3 +78,11 @@ Setup is in memory until safety preflight creates the session. If iOS terminates
 - Verify no request on entry, on selection, after resume or on a simulator. Show the endpoint host before a deliberate request.
 - Check the last action is reachable by scrolling and VoiceOver, including with Reduce Transparency enabled.
 - Confirm that a failed write has a retry path, a skip stays unverified and stopping a test never automatically starts another.
+
+## Full-screen checks
+
+Choose **Display colors** and select a color. Inspect the visible panel, including the edges. Tap to return and record your observation. The app cannot inspect individual physical pixels for you.
+
+Choose **Start touch check** and trace the 8 × 14 grid. Tap the arrow to move the controls to the opposite edge. White marks show recent touch samples. A filled cell means iOS delivered at least one sample there. Empty cells remain gaps, even between two visited cells. Pause to review or retry. System gestures can interrupt a trace, and camera cutouts and rounded corners are outside the usable panel.
+
+![Simulator grid with four edge cells sampled and controls moved down](Preview/FullScreenGrid.png)

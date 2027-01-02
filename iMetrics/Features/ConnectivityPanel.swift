@@ -132,7 +132,7 @@ struct ConnectivityPanel: View {
 
     private func accessoryPanel(_ session: Inspection) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Bluetooth & NFC", systemImage: "wave.3.right").font(.headline)
+            Label(AccessoryRead.supported.contains(.nfc) ? "Bluetooth & NFC" : "Bluetooth", systemImage: "wave.3.right").font(.headline)
             if session.simulator || PilotModel.device.simulator {
                 Text("Accessory checks require a physical iPhone.")
             } else if accessory.running {
@@ -157,7 +157,7 @@ struct ConnectivityPanel: View {
             } else {
                 if let accessorySaved { Text(accessorySaved.label + " · Saved") }
                 if !accessory.status.isEmpty { Text(accessory.status) }
-                ForEach(AccessoryRead.allCases, id: \.rawValue) { check in
+                ForEach(AccessoryRead.supported, id: \.rawValue) { check in
                     let bluetooth = check == .bluetooth
                     if check.included(in: session) {
                         Text(bluetooth ? "Use a connected BLE accessory with a Battery Service." : "Use a known NDEF test tag. Keep payment cards away.")

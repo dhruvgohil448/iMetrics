@@ -16,7 +16,7 @@ struct InstrumentProgress {
         let plan = session.plan
         wireless = session.scope == .full && session.deviceDetails?.wirelessPad == true
         charger = plan.missing["BT-07"] == nil
-        accessories = AccessoryRead.allCases.filter { $0.included(in: session) }
+        accessories = AccessoryRead.supported.filter { $0.included(in: session) }
         wifi = plan.missing["NW-01"] == nil
     }
 

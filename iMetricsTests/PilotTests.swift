@@ -75,6 +75,23 @@ final class PilotTests: XCTestCase {
         XCTAssertEqual(session.snapshot(at: Date()).verdict, .stop)
     }
 
+    func testGridMapsEveryPixelCenterIncludingEdges() {
+        // Geometry only. This never generates input or a diagnostic result.
+        for (width, height, scale) in [(1206, 2622, 3), (1334, 750, 2)] {
+            let bounds = CGRect(x: 0, y: 0, width: width / scale, height: height / scale)
+            for y in 0..<height {
+                for x in 0..<width {
+                    let center = CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(scale),
+                                         y: (CGFloat(y) + 0.5) / CGFloat(scale))
+                    let expected = ((2 * y + 1) * 7 / height) * 8 + (2 * x + 1) * 4 / width
+                    guard TouchGrid.index(center, in: bounds) == expected else {
+                        return XCTFail("Unmapped or misplaced pixel at \(x), \(y)")
+                    }
+                }
+            }
+        }
+    }
+
     func testCellBounds() {
         let bounds = CGRect(x: 0, y: 0, width: 320, height: 560)
         XCTAssertNil(TouchGrid.index(CGPoint(x: 320, y: 0), in: bounds))

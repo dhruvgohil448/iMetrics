@@ -29,9 +29,9 @@ struct DisplayGuide: View {
                     if let screen = model.screen {
                         Text(screen.rawValue + " display · User selected").font(.headline)
                     }
-                    Text("DS-01 · Buyer observation").font(.headline)
-                    Text("Choose a color. Inspect for lines, spots and uneven tint at a comfortable brightness. Tap anywhere or use VoiceOver escape to return. The pattern closes after 30 seconds.")
-                    Text("This development check cannot detect defects automatically. Brightness stays unchanged.")
+                    Text("Inspect the whole screen").font(.headline)
+                    Text("Choose a color and look for lines, spots or uneven tint. Tap anywhere or use VoiceOver escape to return. Each color closes after 30 seconds.")
+                    Text("Visual check only. Brightness stays unchanged.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     if let pattern = reviewing {
                         review(pattern)
@@ -80,7 +80,8 @@ struct DisplayGuide: View {
         .interactiveDismissDisabled(reviewing != nil || model.busy)
         .disabled(model.busy)
         .fullScreenCover(item: $showing) { pattern in
-            pattern.color.ignoresSafeArea()
+            pattern.color
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { returnToReview(pattern) }
                 .accessibilityElement()
@@ -95,6 +96,8 @@ struct DisplayGuide: View {
                         }
                     }
                 }
+                .ignoresSafeArea()
+                .presentationBackground(pattern.color)
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .interactiveDismissDisabled()

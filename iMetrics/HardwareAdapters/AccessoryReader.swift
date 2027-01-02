@@ -20,7 +20,7 @@ final class AccessoryReader: NSObject, ObservableObject, @preconcurrency CBCentr
 
     func start(_ check: AccessoryRead) {
         stop()
-        guard !PilotModel.device.simulator else { return }
+        guard AccessoryRead.supported.contains(check), !PilotModel.device.simulator else { return }
         running = true
         switch check {
         case .bluetooth:

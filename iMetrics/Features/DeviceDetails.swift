@@ -61,7 +61,9 @@ struct DeviceForm: View {
                     Toggle("Trusted Wi-Fi", isOn: $details.wifi)
                     if scope == .full {
                         Toggle("Connected Bluetooth LE accessory", isOn: $details.bluetooth)
+                        #if IMETRICS_MANAGED
                         Toggle("NFC test tag (NDEF)", isOn: Binding(get: { details.nfcTag == true }, set: { details.nfcTag = $0 }))
+                        #endif
                         Toggle("Wireless charging pad", isOn: $details.wirelessPad)
                     }
                 }

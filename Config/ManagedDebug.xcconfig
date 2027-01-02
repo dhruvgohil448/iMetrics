@@ -1,0 +1,5 @@
+// Opt in from DebugSigning.local.xcconfig only for a registered, capable team.
+IMETRICS_DEBUG_BUNDLE_ID = com.SwiftUI-Login.app.iMetrics
+IMETRICS_DEBUG_ENTITLEMENTS = Config/Internal.entitlements
+IMETRICS_DEBUG_FEATURES = IMETRICS_MANAGED
+INFOPLIST_KEY_NFCReaderUsageDescription = Read a test tag you present for a local NFC check. Tag contents are discarded.
